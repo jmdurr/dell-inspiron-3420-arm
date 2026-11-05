@@ -5,6 +5,12 @@ Enough support for the sc8180xp qualcomm gen2 SOC in the dell inspiron 3420 to
 be a daily driver.
 
 Tested with Fedora 46 rawhide kernel 7.3 live usb and internal SSD installation. 
+Also works with Slackware current kernel 7.2.15
+
+### ODDITIES
+phy-qcom-qmp-pcie
+For pcie to work, this module needs to have skip_init = 1 set in pcie_init function, perhaps there is a 
+nocsr register that needs to be added but it does not exist in the base sc8180x.dtsi / dt-bindings
 
 ### Steps:
 - git apply kernel.patch to kernel source root
@@ -24,6 +30,43 @@ sudo install -m 0644 bdwlan.e11
 ```
 sudo install -Dm644 /mnt/windows/Windows/System32/DriverStore/FileRepository/qcdx8180.inf_arm64_357b8a7f532b07c0/qcdxkmsuc8180.mbn /usr/lib/firmware/qcom/sc8180xp/dell/qcdxkmsuc8180.mbn
 ```
+
+
+### Building a Live USB with another linux machine available
+- Builder kernel, modules, and dtb files with a cross compiler as needed
+- Download and burn your linux distro iso
+- Unpack initrd from usb
+- copy modules and dtb files
+- repack initrd and copy to usb
+- Copy kernel image to usb
+- Boot and edit grub cmd
+    - reference devicetree sc8180xp-dell-inspiron-3420.dtb
+    - kernel params pd_ignore_unused clk_ignore_unused cpuidle.off=1 systemd.mask=smartd.service
+- install as usual
+
+### Building a slackware kernel
+install kernel source
+```
+slackpkg install kernel-
+```
+
+patch kernel
+```
+cp kernel.patch /usr/src/linux/
+cd /usr/src/linux
+git apply kernel.patch
+some command to set kernel config options as per kernel.local
+```
+build kernel
+```
+cd /root
+mkdir slackware
+cd slackware
+rsync something/k
+mkdir -p /tmp/kpkg
+./arm/build --srcdir /usr/src --pkgstoreoverride /tmp/kpkg --noconfig --nopatches
+```
+ 
 
 ### Status:
 - [x] keyboard
