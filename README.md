@@ -12,6 +12,17 @@ phy-qcom-qmp-pcie
 For pcie to work, this module needs to have skip_init = 1 set in pcie_init function, perhaps there is a 
 nocsr register that needs to be added but it does not exist in the base sc8180x.dtsi / dt-bindings
 
+gpu A680
+there is a hack in the kernel to set msm address boundaries to 64k, AI arrived at this solution for myself
+but we also noticed a report on the kernel mailing list of the same issue. The kernel maintainers recommended
+sending this to mesa. I spent many days digging through mesa and testing race conditions / memory accesses
+and was unable to find anything myself, so I am sticking with the 64k change for now.
+
+shutdown
+the dell efi firmware seems to want to reboot instead of shutting down. There is a kernel hack to 
+avoid using efi shutdown to enable real shutdown to work.
+
+
 ### Steps:
 - git apply kernel.patch to kernel source root
 - enable SM8150 Graphics Clock Driver - see kernel-local for kernel config options
@@ -69,24 +80,24 @@ mkdir -p /tmp/kpkg
  
 
 ### Status:
-- [x] keyboard
-- [x] usb
-- [x] touchpad
-- [x] power monitor
-- [x] sleep state
-- [x] wifi
-- [x] internal disk
-- [x] rtc support
-- [x] efi boot loader install
-- [ ] graphics acceleration
-- [ ] lid switch
-- [ ] power off
-- [ ] Bluetooth
-- [ ] Audio
-- [ ] Camera
-- [ ] Microphone
-- [ ] Special keys
-- [x] cpu freq scaling
+ [x] keyboard
+ [x] usb
+ [x] touchpad
+ [x] power monitor
+ [x] sleep state
+ [x] wifi
+ [x] internal disk
+ [x] rtc support
+ [x] efi boot loader install
+ [x] graphics acceleration
+ [ ] lid switch
+ [x] power off
+ [ ] Bluetooth
+ [ ] Audio
+ [ ] Camera
+ [ ] Microphone
+ [ ] Special keys
+ [x] cpu freq scaling
 
 ### General TODO: 
  [x] create patch instead of full module sources
