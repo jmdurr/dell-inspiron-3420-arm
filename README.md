@@ -27,7 +27,7 @@ and was unable to find anything myself, so I am sticking with the 64k change for
 Currently this also requires the msm boot param listed below
 
 ### Speakers
-Currently works using headphones backend routing. Not the solution.
+Working, uses similar fixes as for headphones, and a few codec / driver changes
 
 ### Headphones
 The dell uses a rising edge signal to time writes to the sound system. Changing this signal causes
@@ -74,10 +74,10 @@ sudo install -Dm644 /mnt/windows/Windows/System32/DriverStore/FileRepository/qcd
  - [ ] lid switch
  - [x] power off
  - [ ] Bluetooth
- - [ ] Audio
+ - [x] Audio
    - [x] Headphone jack & audio
+   - [ ] Microphone
  - [ ] Camera
- - [ ] Microphone
  - [ ] Special keys
  - [x] cpu freq scaling
 
