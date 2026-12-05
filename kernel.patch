@@ -126,7 +126,7 @@ index 000000000000..b17cf8664f2d
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
 new file mode 100644
-index 000000000000..91bc24b16241
+index 000000000000..69c404972ae3
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
 @@ -0,0 +1,823 @@
@@ -311,10 +311,10 @@ index 000000000000..91bc24b16241
 +		    };
 +
 +		    codec {
-+			sound-dai = <&left_spkr>, <&right_spkr>, <&swm 0>, <&wcd9340 2>;
++			sound-dai = <&wcd9340 2>;
 +		    };
 +		};
-+		/*
++		
 +		slim-spkr-dai-link {
 +			link-name = "SLIM Speaker Playback";
 +
@@ -332,7 +332,7 @@ index 000000000000..91bc24b16241
 +					    <&swm 0>,
 +					    <&wcd9340 0>;
 +			};
-+		};*/
++		};
 +	    };
 +
 +
@@ -2564,7 +2564,7 @@ index 000000000000..cec776f97144
 +
 +#endif
 diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
-index 920345609d2c..7ae289dfe5a3 100644
+index 920345609d2c..c17defc4cf60 100644
 --- a/sound/soc/qcom/qdsp6/q6afe-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
 @@ -3,12 +3,16 @@
@@ -2597,7 +2597,7 @@ index 920345609d2c..7ae289dfe5a3 100644
  static int q6hdmi_hw_params(struct snd_pcm_substream *substream,
  				struct snd_pcm_hw_params *params,
  				struct snd_soc_dai *dai)
-@@ -384,12 +388,111 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+@@ -384,12 +388,112 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
  
  }
  
@@ -2634,7 +2634,8 @@ index 920345609d2c..7ae289dfe5a3 100644
 +	int i, ret;
 +
 +	for_each_rtd_codec_dais(rtd, i, codec_dai) {
-+		if (strcmp(codec_dai->name, "wcd934x_rx2"))
++		if (strcmp(codec_dai->name, "wcd934x_rx2") &&
++				strcmp(codec_dai->name,"wcd934x_rx1"))
 +			continue;
 +
 +		parent = codec_dai->component->dev->parent;
@@ -2710,7 +2711,7 @@ index 920345609d2c..7ae289dfe5a3 100644
  	if (dai_data->is_port_started[dai->id]) {
  		/* stop the port and restart with new port config */
  		rc = q6afe_port_stop(dai_data->port[dai->id]);
-@@ -397,6 +500,7 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+@@ -397,6 +501,7 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
  			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
  			return rc;
  		}
@@ -2718,7 +2719,7 @@ index 920345609d2c..7ae289dfe5a3 100644
  	}
  
  	switch (dai->id) {
-@@ -405,10 +509,25 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+@@ -405,10 +510,25 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
  		q6afe_hdmi_port_prepare(dai_data->port[dai->id],
  					&dai_data->port_config[dai->id].hdmi);
  		break;
@@ -2747,7 +2748,7 @@ index 920345609d2c..7ae289dfe5a3 100644
  	case SENARY_MI2S_RX ... SENARY_MI2S_TX:
  	case QUINARY_MI2S_RX ... QUINARY_MI2S_TX:
  	case PRIMARY_MI2S_RX ... QUATERNARY_MI2S_TX:
-@@ -438,7 +557,50 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+@@ -438,7 +558,50 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
  		return -EINVAL;
  	}
  
@@ -2756,7 +2757,7 @@ index 920345609d2c..7ae289dfe5a3 100644
 +		 "AFE START: dai=%s id=%d\n",
 +		 dai->name, dai->id);
 +#if IS_REACHABLE(CONFIG_SLIMBUS)
-+	if (dai->id == SLIMBUS_1_RX &&
++	if ((dai->id == SLIMBUS_1_RX || dai->id == SLIMBUS_2_RX) &&
 +	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
 +	    of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
 +		struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
