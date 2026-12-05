@@ -1281,7 +1281,7 @@ index 1badec3caa7b..669c1b5cd836 100644
  			goto err_free_vma;
  
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
-index da83358c97ea..9d35d553c3f3 100644
+index da83358c97ea..4d83a4fb449e 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 +++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 @@ -5692,7 +5692,9 @@ static int qmp_pcie_init(struct phy *phy)
@@ -1289,8 +1289,8 @@ index da83358c97ea..9d35d553c3f3 100644
  		qphy_checkbits(pcs, cfg->regs[QPHY_START_CTRL], SERDES_START | PCS_START) &&
  		qphy_checkbits(pcs, cfg->regs[QPHY_PCS_POWER_DOWN_CONTROL], cfg->pwrdn_ctrl);
 -
-+ 
-+	qmp->skip_init = 1;
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) 
++		qmp->skip_init = 1;
 + 
  	skip_reset = qmp->skip_init && !qphy_checkbits(pcs, cfg->regs[QPHY_PCS_STATUS],
  							    cfg->phy_status);
