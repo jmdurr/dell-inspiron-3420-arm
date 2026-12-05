@@ -6,7 +6,36 @@ be a daily driver.
 
 Currently working with kernel 7.3.6
 
-## ODDITIES
+### Status:
+ - [x] keyboard
+ - [x] usb
+ - [x] touchpad
+ - [x] power monitor
+ - [x] sleep state
+ - [x] wifi
+ - [x] internal disk
+ - [x] rtc support
+ - [x] efi boot loader install
+ - [x] graphics acceleration
+ - [ ] lid switch
+ - [x] power off
+ - [ ] Bluetooth
+ - [x] Audio
+   - [x] Headphone jack & audio
+   - [ ] Microphone
+ - [ ] Camera
+ - [ ] Special keys
+ - [x] cpu freq scaling
+
+### General TODO: 
+ - [x] create patch instead of full module sources
+ - [ ] remove debug logging from kernel modules
+ - [ ] cleanup dts
+ - [ ] revisit kernel changes to ensure they are still needed, especially preventing QMI suspension
+ - [ ] write comprehensive setup guide
+
+
+## Oddities
 
 ### sound
 This patch also applies part of this patch 
@@ -59,34 +88,6 @@ sudo install -m 0644 bdwlan.e11
 ```
 sudo install -Dm644 /mnt/windows/Windows/System32/DriverStore/FileRepository/qcdx8180.inf_arm64_357b8a7f532b07c0/qcdxkmsuc8180.mbn /usr/lib/firmware/qcom/sc8180xp/dell/qcdxkmsuc8180.mbn
 ```
-
-### Status:
- - [x] keyboard
- - [x] usb
- - [x] touchpad
- - [x] power monitor
- - [x] sleep state
- - [x] wifi
- - [x] internal disk
- - [x] rtc support
- - [x] efi boot loader install
- - [x] graphics acceleration
- - [ ] lid switch
- - [x] power off
- - [ ] Bluetooth
- - [x] Audio
-   - [x] Headphone jack & audio
-   - [ ] Microphone
- - [ ] Camera
- - [ ] Special keys
- - [x] cpu freq scaling
-
-### General TODO: 
- - [x] create patch instead of full module sources
- - [ ] remove debug logging from kernel modules
- - [ ] cleanup dts
- - [ ] revisit kernel changes to ensure they are still needed, especially preventing QMI suspension
- - [ ] write comprehensive setup guide
 
 ### NOTES
 There is a ton of diagnostic messaging included around audio, to be removed in the future.
