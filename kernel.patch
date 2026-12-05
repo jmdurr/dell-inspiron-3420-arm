@@ -1,8 +1,8 @@
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
-index 6f33c4e2f09c..c0193b04a0be 100644
+index 1c86e7e98f55..37d665c3a2cf 100644
 --- a/arch/arm64/boot/dts/qcom/Makefile
 +++ b/arch/arm64/boot/dts/qcom/Makefile
-@@ -287,6 +287,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sc7280-idp2.dtb
+@@ -289,6 +289,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sc7280-idp2.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sc7280-crd-r3.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sc8180x-lenovo-flex-5g.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= sc8180x-primus.dtb
@@ -10,12 +10,126 @@ index 6f33c4e2f09c..c0193b04a0be 100644
  sc8280xp-crd-el2-dtbs	:= sc8280xp-crd.dtb sc8280xp-el2.dtbo
  dtb-$(CONFIG_ARCH_QCOM)	+= sc8280xp-crd.dtb sc8280xp-crd-el2.dtb
  sc8280xp-huawei-gaokun3-el2-dtbs	:= sc8280xp-huawei-gaokun3.dtb sc8280xp-el2.dtbo
+diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-audio-experimental.dtsi b/arch/arm64/boot/dts/qcom/sc8180xp-dell-audio-experimental.dtsi
+new file mode 100644
+index 000000000000..b17cf8664f2d
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-audio-experimental.dtsi
+@@ -0,0 +1,108 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++/*
++ * Dell Inspiron 3420 SC8180XP audio transport experiment (Linux 7.3.4)
++ *
++ * Keep the board's existing &remoteproc_adsp APR tree and sound FE test.
++ * Do not copy the Surface Pro X codec reset GPIOs or speaker supply votes.
++ *
++ * Evidence:
++ *   Dell ACPI SLM1 MMIO 0x171c0000; GSIV 195 -> GIC SPI 163.
++ *   Dell ACPI SLM2 MMIO 0x17240000; GSIV 323 -> GIC SPI 291.
++ *   SC8180X/SDM845 reference slimbam 0x17184000, SPI 164.
++ *
++ * Assumptions requiring Dell IORT / driver validation:
++ *   SLM1 IOMMU SID 0x1b21, BAM SID 0x1b46 (assignment provisional).
++ *   BAM v1.7.4, 23 channels, 4 EEs, EE1, channels 3 and 4.
++ *   SLM1 register size 0x2c000; primary NGD instance 1.
++ *
++ * SLM2 is intentionally disabled: no independently verified BAM instance,
++ * dma channels or stream ID. The MMIO/IRQ are present for future work.
++ */
++
++&soc {
++    dell_slimbam: dma-controller@17184000 {
++        compatible = "qcom,bam-v1.7.4", "qcom,bam-v1.7.0";
++        reg = <0x0 0x17184000 0x0 0x32000>;
++        interrupts = <GIC_SPI 164 IRQ_TYPE_EDGE_RISING>;
++        qcom,controlled-remotely;
++        num-channels = <23>;
++        qcom,ee = <1>;
++        qcom,num-ees = <4>;
++        #dma-cells = <1>;
++        iommus = <&apps_smmu 0x1b46 0x0>; /* PROVISIONAL SID */
++        status = "okay";
++    };
++
++    dell_slimbus1: slim-ngd@171c0000 {
++        compatible = "qcom,slim-ngd-v2.1.0";
++        reg = <0x0 0x171c0000 0x0 0x2c000>;
++        interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>;
++        dmas = <&dell_slimbam 3>, <&dell_slimbam 4>;
++        dma-names = "rx", "tx";
++        iommus = <&apps_smmu 0x1b21 0x0>; /* PROVISIONAL SID */
++        #address-cells = <1>;
++        #size-cells = <0>;
++        status = "okay";
++
++        dell_slimbus1_ngd: slim@1 {
++            reg = <1>;
++	    #address-cells=<2>;
++	    #size-cells=<0>;
++
++	    wcd9340_ifd: ifd@0,0 {
++		compatible = "slim217,250";
++		reg = <0 0>;
++		status = "okay";
++	    };
++
++	    wcd9340: codec@1,0 {
++		compatible = "slim217,250";
++		reg = <1 0>; 
++		slim-ifc-dev = <&wcd9340_ifd>;
++
++		#sound-dai-cells = <1>;
++
++		reset-gpios = <&tlmm 143 GPIO_ACTIVE_HIGH>;
++
++		clocks = <&rpmhcc RPMH_LN_BB_CLK2>;
++		clock-names = "extclk";
++
++		#clock-cells = <0>;
++		clock-frequency = <9600000>;
++		clock-output-names = "mclk";
++
++		interrupt-controller;
++		#interrupt-cells = <1>;
++
++		qcom,micbias1-microvolt = <1800000>;
++		qcom,micbias2-microvolt = <1800000>;
++		qcom,micbias3-microvolt = <1800000>;
++		qcom,micbias4-microvolt = <1800000>;
++
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		vdd-buck-supply = <&vreg_l14e_1p8>;
++		vdd-buck-sido-supply = <&vreg_l14e_1p8>;
++		vdd-tx-supply = <&vreg_l14e_1p8>;
++		vdd-rx-supply = <&vreg_l14e_1p8>;
++		vdd-io-supply = <&vreg_l14e_1p8>;
++
++		status = "okay";
++	    };
++        };
++    };
++
++    dell_slimbus2: slim-ngd@17240000 {
++        compatible = "qcom,slim-ngd-v2.1.0"; /* PROVISIONAL */
++        reg = <0x0 0x17240000 0x0 0x2c000>; /* size unverified */
++        interrupts = <GIC_SPI 291 IRQ_TYPE_LEVEL_HIGH>;
++        #address-cells = <1>;
++        #size-cells = <0>;
++        /* Missing DMA and IOMMU properties: deliberately disabled. */
++        status = "disabled";
++    };
++
++   
++
++};
 diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
 new file mode 100644
-index 000000000000..7882d79f827d
+index 000000000000..91bc24b16241
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
-@@ -0,0 +1,570 @@
+@@ -0,0 +1,823 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * SC8180X laptop ("QCOMM SDM8180" DSDT) - memory map, lid switch (LID0),
@@ -37,10 +151,12 @@ index 000000000000..7882d79f827d
 +#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
 +#include <dt-bindings/spmi/spmi.h>
 +#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/sound/qcom,q6afe.h>
 +#include <dt-bindings/soc/qcom,apr.h>
 +
 +#include "sc8180x.dtsi"
 +
++#include "sc8180xp-dell-audio-experimental.dtsi"
 +&remoteproc_adsp {
 +    glink-edge {
 +        apr {
@@ -59,6 +175,64 @@ index 000000000000..7882d79f827d
 +                    "avs/audio",
 +                    "msm/adsp/audio_pd";
 +            };
++
++            /* QDSP6 audio services (APR). These are DSP-side endpoints,
++             * not physical codec or SLIMbus nodes.
++             */
++            q6afe: service@4 {
++                compatible = "qcom,q6afe";
++                reg = <APR_SVC_AFE>;
++                qcom,protection-domain =
++                    "avs/audio", "msm/adsp/audio_pd";
++
++                q6afedai: dais {
++                    compatible = "qcom,q6afe-dais";
++                    #address-cells = <1>;
++                    #size-cells = <0>;
++                    #sound-dai-cells = <1>;
++                    /* Back-end DAIs to be chosen after checking
++                     * Dell ACPI codec/SLIMbus routing.
++                     */
++                };
++
++                q6afecc: clock-controller {
++                    compatible = "qcom,q6afe-clocks";
++                    #clock-cells = <2>;
++                };
++            };
++
++            q6asm: service@7 {
++                compatible = "qcom,q6asm";
++                reg = <APR_SVC_ASM>;
++                qcom,protection-domain =
++                    "avs/audio", "msm/adsp/audio_pd";
++
++                q6asmdai: dais {
++                    compatible = "qcom,q6asm-dais";
++                    #address-cells = <1>;
++                    #size-cells = <0>;
++                    #sound-dai-cells = <1>;
++                    iommus = <&apps_smmu 0x1b21 0x0>;
++                    /* These IDs denote logical multimedia sessions,
++                     * not SLIMbus controllers or physical outputs.
++                     */
++                    dai@0 { reg = <0>; };
++                    dai@1 { reg = <1>; };
++                    dai@2 { reg = <2>; };
++                };
++            };
++
++            q6adm: service@8 {
++                compatible = "qcom,q6adm";
++                reg = <APR_SVC_ADM>;
++                qcom,protection-domain =
++                    "avs/audio", "msm/adsp/audio_pd";
++
++                q6routing: routing {
++                    compatible = "qcom,q6adm-routing";
++                    #sound-dai-cells = <0>;
++                };
++            };
 +        };
 +    };
 +};
@@ -73,6 +247,94 @@ index 000000000000..7882d79f827d
 +/ {
 +	model = "Dell Inspiron 3420 - SC8180xp";
 +	compatible = "dell,inspiron-3420-sc8180xp","qcom,sc8180x";
++
++
++	/* Phase 2 audio diagnostic: DSP frontend card only.
++	 * No physical codec, SLIMbus backend, amplifiers, or audio routes yet.
++	 * PCM device enumeration does NOT imply sound output.
++	 */
++	sound {
++		compatible = "dell,inspiron-3420-sndcard", "qcom,sdm845-sndcard";
++		model = "Dell-SC8180XP-FE-Test";
++
++		audio-routing=
++			"RX_BIAS", "MCLK",
++			"MM_DL1","MultiMedia1 Playback",
++			"SpkrLeft IN", "SPK1 OUT",
++			"SpkrRight IN", "SPK2 OUT";
++
++		mm1-dai-link {
++			link-name = "MultiMedia1";
++			cpu {
++				sound-dai = <&q6asmdai 0>;
++			};
++		};
++
++		mm2-dai-link {
++			link-name = "MultiMedia2";
++			cpu {
++				sound-dai = <&q6asmdai 1>;
++			};
++		};
++
++		mm3-dai-link {
++			link-name = "MultiMedia3";
++			cpu {
++				sound-dai = <&q6asmdai 2>;
++			};
++		};
++		slimcap-dai-link {
++		    link-name = "SLIM Capture";
++
++		    cpu {
++			sound-dai = <&q6afedai SLIMBUS_0_TX>;
++		    };
++
++		    platform {
++			sound-dai = <&q6routing>;
++		    };
++
++		    codec {
++			sound-dai = <&wcd9340 1>;
++		    };
++		};
++
++		slim-wcd-dai-link {
++		    link-name = "SLIM WCD Playback";
++
++		    cpu {
++			sound-dai = <&q6afedai SLIMBUS_1_RX>;
++		    };
++
++		    platform {
++			sound-dai = <&q6routing>;
++		    };
++
++		    codec {
++			sound-dai = <&left_spkr>, <&right_spkr>, <&swm 0>, <&wcd9340 2>;
++		    };
++		};
++		/*
++		slim-spkr-dai-link {
++			link-name = "SLIM Speaker Playback";
++
++			cpu {
++				sound-dai = <&q6afedai SLIMBUS_2_RX>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&left_spkr>,
++					    <&right_spkr>,
++					    <&swm 0>,
++					    <&wcd9340 0>;
++			};
++		};*/
++	    };
++
 +
 +	/* EFI: 0x80000000 + 0x1fba00000 = 0x27ba00000 (~7.9 GiB usable) */
 +	memory@80000000 {
@@ -142,6 +404,17 @@ index 000000000000..7882d79f827d
 +	};
 +
 +	
++	/* Experimental: confirm Dell wiring before enabling this rail. */
++	vreg_spkr_bat: regulator-speaker-bat {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_speaker_bat";
++		gpio = <&wcdgpio 4 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++		regulator-always-on;
++		vin-supply = <&vph_pwr>;
++	};
++
 +	/* \_SB.LID0 (PNP0C0D); state read from GpioIo pin 0x79 (\_SB.GIO0.LIDR) */
 +	gpio-keys {
 +		compatible = "gpio-keys";
@@ -269,6 +542,13 @@ index 000000000000..7882d79f827d
 +			bias-pull-up;
 +		};
 +	};
++	wcd9340_irq_default: wcd9340-irq-default-state {
++		pins="gpio123";
++		function = "gpio";
++		input-enable;
++		bias-pull-down;
++		drive-strength = <2>;
++	};
 +};
 +
 +/*
@@ -323,33 +603,52 @@ index 000000000000..7882d79f827d
 +		};
 +	};
 +
-+	regulators-2 {
-+		compatible = "qcom,pmc8180-rpmh-regulators";
-+		qcom,pmic-id = "e";
++    regulators-2 {
++        compatible = "qcom,pmc8180-rpmh-regulators";
++        qcom,pmic-id = "e";
 +
-+		vdd-s4-supply = <&vph_pwr>;
-+		vdd-l3-l4-l5-l18-supply = <&vreg_s4e_0p98>;
-+		vdd-l13-l16-l17-supply = <&vreg_bob>;
++        vdd-s4-supply = <&vph_pwr>;
++        vdd-l3-l4-l5-l18-supply = <&vreg_s4e_0p98>;
++        vdd-l13-l16-l17-supply = <&vreg_bob>;
 +
-+		vreg_s4e_0p98: smps4 {
-+			regulator-min-microvolt = <992000>;
-+			regulator-max-microvolt = <992000>;
-+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-+		};
++        vdd-s5-supply = <&vph_pwr>;
++        vdd-l7-l12-l14-l15-supply = <&vreg_s5e_2p05>;
 +
-+		vreg_l5e_0p88: ldo5 {
-+			regulator-min-microvolt = <880000>;
-+			regulator-max-microvolt = <880000>;
-+			regulator-allow-set-load;
-+			regulator-always-on;
-+		};
++        vreg_s4e_0p98: smps4 {
++            regulator-min-microvolt = <992000>;
++            regulator-max-microvolt = <992000>;
++            regulator-initial-mode =
++                <RPMH_REGULATOR_MODE_HPM>;
++        };
 +
-+		vreg_l16e_3p0: ldo16 {
-+			regulator-min-microvolt = <3072000>;
-+			regulator-max-microvolt = <3072000>;
-+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-+		};
-+	};
++        vreg_s5e_2p05: smps5 {
++            regulator-min-microvolt = <2040000>;
++            regulator-max-microvolt = <2040000>;
++	    regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++        };
++
++        vreg_l5e_0p88: ldo5 {
++            regulator-min-microvolt = <880000>;
++            regulator-max-microvolt = <880000>;
++            regulator-allow-set-load;
++            regulator-always-on;
++        };
++
++        vreg_l14e_1p8: ldo14 {
++            regulator-min-microvolt = <1800000>;
++            regulator-max-microvolt = <1800000>;
++            regulator-initial-mode =
++                <RPMH_REGULATOR_MODE_HPM>;
++        };
++
++        vreg_l16e_3p0: ldo16 {
++            regulator-min-microvolt = <3072000>;
++            regulator-max-microvolt = <3072000>;
++            regulator-initial-mode =
++                <RPMH_REGULATOR_MODE_HPM>;
++        };
++    };
++
 +};
 +
 +/*
@@ -580,14 +879,82 @@ index 000000000000..7882d79f827d
 +	firmware-name = "qcom/sc8180xp/dell/qcdxkmsuc8180.mbn";
 +};
 +
++
++
 +/ {
 +    pmic-glink {
 +    	       compatible="qcom,sc8180x-pmic-glink",
 +	       "qcom,pmic-glink";
 +	       };
 +  };
++
++
++&q6afedai {
++	dai@3{
++		reg= <SLIMBUS_0_TX>;
++	};
++	dai@4{
++		reg = <SLIMBUS_1_RX>;
++	};
++	dai@6{
++		reg = <SLIMBUS_2_RX>;
++	};
++};
++
++&wcd9340 {
++	interrupts-extended = <&tlmm 123 IRQ_TYPE_LEVEL_HIGH>;
++	wcdgpio: gpio@42 {
++		compatible = "qcom,wcd9340-gpio";
++		reg = <0x42 0x2>;
++		gpio-controller;
++		#gpio-cells = <2>;
++	};
++
++	swm: soundwire@c85 {
++		compatible = "qcom,soundwire-v1.3.0";
++		reg = <0xc85 0x40>;
++		interrupts-extended = <&wcd9340 20>;
++		clocks = <&wcd9340>;
++		clock-names = "iface";
++
++		#address-cells = <2>;
++		#size-cells = <0>;
++		#sound-dai-cells = <1>;
++
++		/* WCD9340 reference port timing for the controller test. */
++		qcom,dout-ports = <6>;
++		qcom,din-ports = <2>;
++		qcom,ports-sinterval-low = /bits/ 8 <7 31 63 7 31 63 15 15>;
++		qcom,ports-offset1 = /bits/ 8 <1 2 12 6 18 13 7 10>;
++		qcom,ports-offset2 = /bits/ 8 <0 0 31 0 0 31 0 0>;
++
++		left_spkr: speaker@0,3 {
++			compatible = "sdw10217211000";
++			reg = <0 3>;
++
++			 powerdown-gpios =
++				<&wcdgpio 1 GPIO_ACTIVE_LOW>;
++
++			#thermal-sensor-cells = <0>;
++			#sound-dai-cells = <0>;
++			sound-name-prefix = "SpkrLeft";
++		};
++
++		right_spkr: speaker@0,4 {
++			compatible = "sdw10217211000";
++			reg = <0 4>;
++
++			powerdown-gpios =
++				<&wcdgpio 2 GPIO_ACTIVE_LOW>;
++
++			#thermal-sensor-cells = <0>;
++			#sound-dai-cells = <0>;
++			sound-name-prefix = "SpkrRight";
++		};
++	};
++};
 diff --git a/arch/arm64/kernel/efi.c b/arch/arm64/kernel/efi.c
-index 30cd7f804398..32547e7537b0 100644
+index 6f34aef3d04e..8ec588ada540 100644
 --- a/arch/arm64/kernel/efi.c
 +++ b/arch/arm64/kernel/efi.c
 @@ -13,6 +13,7 @@
@@ -598,7 +965,7 @@ index 30cd7f804398..32547e7537b0 100644
  
  #include <asm/efi.h>
  #include <asm/stacktrace.h>
-@@ -157,6 +158,10 @@ int __init efi_set_mapping_permissions(struct mm_struct *mm,
+@@ -163,6 +164,10 @@ int __init efi_set_mapping_permissions(struct mm_struct *mm,
   */
  bool efi_poweroff_required(void)
  {
@@ -609,41 +976,281 @@ index 30cd7f804398..32547e7537b0 100644
  	return efi_enabled(EFI_RUNTIME_SERVICES);
  }
  
+diff --git a/drivers/dma/qcom/bam_dma.c b/drivers/dma/qcom/bam_dma.c
+index f67a93a37d48..f0aaff4f4ff4 100644
+--- a/drivers/dma/qcom/bam_dma.c
++++ b/drivers/dma/qcom/bam_dma.c
+@@ -29,6 +29,7 @@
+ #include <linux/device.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/dmaengine.h>
++#include <linux/dma/qcom_bam_dma.h>
+ #include <linux/init.h>
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
+@@ -393,6 +394,7 @@ struct bam_chan {
+ 	unsigned short head;		/* start of active descriptor entries */
+ 	unsigned short tail;		/* end of active descriptor entries */
+ 
++	u32 irq_count, last_irq_status, last_irq_slot;
+ 	unsigned int initialized;	/* is the channel hw initialized? */
+ 	unsigned int paused;		/* is the channel paused? */
+ 	unsigned int reconfigure;	/* new slave config? */
+@@ -555,6 +557,9 @@ static void bam_chan_init_hw(struct bam_chan *bchan,
+ 	bchan->initialized = 1;
+ 
+ 	/* init FIFO pointers */
++	bchan->irq_count = 0;
++	bchan->last_irq_status = 0;
++	bchan->last_irq_slot = 0;
+ 	bchan->head = 0;
+ 	bchan->tail = 0;
+ }
+@@ -837,20 +842,24 @@ static int bam_resume(struct dma_chan *chan)
+ /**
+  * process_channel_irqs - processes the channel interrupts
+  * @bdev: bam controller
++ * @srcs: snapshot of the EE interrupt source register
++ * @trace_irq: record SLIMbus BAM IRQ diags
+  *
+  * This function processes the channel interrupts
+  *
+  */
+-static u32 process_channel_irqs(struct bam_device *bdev)
++static void process_channel_irqs(struct bam_device *bdev, u32 srcs, bool trace_irq)
+ {
+-	u32 i, srcs, pipe_stts, offset, avail;
++	u32 i, pipe_stts, offset, avail;
+ 	struct bam_async_desc *async_desc, *tmp;
+ 
+-	srcs = readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_EE));
++	if (trace_irq)
++		trace_printk("SLIM BAM irq=%d ee=%u enter src=%#x\n",
++			     bdev->irq, bdev->ee, srcs);
+ 
+ 	/* return early if no pipe/channel interrupts are present */
+ 	if (!(srcs & P_IRQ))
+-		return srcs;
++		return;
+ 
+ 	for (i = 0; i < bdev->num_channels; i++) {
+ 		struct bam_chan *bchan = &bdev->channels[i];
+@@ -868,6 +877,11 @@ static u32 process_channel_irqs(struct bam_device *bdev)
+ 		offset = readl_relaxed(bam_addr(bdev, i, BAM_P_SW_OFSTS)) &
+ 				       P_SW_OFSTS_MASK;
+ 		offset /= sizeof(struct bam_desc_hw);
++		if (trace_irq && i == 4) {
++			bchan->irq_count++;
++			bchan->last_irq_status = pipe_stts;
++			bchan->last_irq_slot = offset;
++		}
+ 
+ 		/* Number of bytes available to read */
+ 		avail = CIRC_CNT(offset, bchan->head, MAX_DESCRIPTORS + 1);
+@@ -875,6 +889,12 @@ static u32 process_channel_irqs(struct bam_device *bdev)
+ 		if (offset < bchan->head)
+ 			avail--;
+ 
++		if (trace_irq && (i == 3 || i == 4))
++			trace_printk("SLIM BAM irq=%d pipe=%u ack=%#x hw=%u head=%u tail=%u avail=%u\n",
++				     bdev->irq, i, pipe_stts, offset,
++				     bchan->head, bchan->tail, avail);
++
++		
+ 		list_for_each_entry_safe(async_desc, tmp,
+ 					 &bchan->desc_list, desc_node) {
+ 			/* Not enough data to read */
+@@ -895,6 +915,11 @@ static u32 process_channel_irqs(struct bam_device *bdev)
+ 			 * it gets restarted by the tasklet
+ 			 */
+ 			if (!async_desc->num_desc) {
++				if (trace_irq && i == 3)
++					trace_printk("SLIM BAM irq=%d rx cookie=%d head=%u\n",
++						     bdev->irq, async_desc->vd.tx.cookie,
++						     bchan->head);
++
+ 				vchan_cookie_complete(&async_desc->vd);
+ 			} else {
+ 				list_add(&async_desc->vd.node,
+@@ -904,7 +929,7 @@ static u32 process_channel_irqs(struct bam_device *bdev)
+ 		}
+ 	}
+ 
+-	return srcs;
++	return;
+ }
+ 
+ /**
+@@ -917,10 +942,12 @@ static u32 process_channel_irqs(struct bam_device *bdev)
+ static irqreturn_t bam_dma_irq(int irq, void *data)
+ {
+ 	struct bam_device *bdev = data;
+-	u32 clr_mask = 0, srcs = 0;
++	bool trace_irq = !strcmp(dev_name(bdev->dev),"17184000.dma-controller");
++	u32 clr_mask = 0, srcs;
+ 	int ret;
+ 
+-	srcs |= process_channel_irqs(bdev);
++	srcs = readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_EE));
++	process_channel_irqs(bdev, srcs, trace_irq);
+ 
+ 	/* kick off tasklet to start next dma transfer */
+ 	if (srcs & P_IRQ)
+@@ -942,7 +969,36 @@ static irqreturn_t bam_dma_irq(int irq, void *data)
+ 		writel_relaxed(clr_mask, bam_addr(bdev, 0, BAM_IRQ_CLR));
+ 	}
+ 
++	if (trace_irq) {
++	  unsigned int passes = 1;
++	  u32 pending;
++
++		/*
++		 * A pipe can assert while another pipe is being handled,
++		 * leaving the edge-triggered IRQ line asserted. Drain late
++		 * pipe sources with at most three additional passes.
++		 */
++		pending = readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_EE));
++		while ((pending & P_IRQ) && passes < 4) {
++			passes++;
++			trace_printk("SLIM BAM irq=%d rescan pass=%u src=%#x\n",
++				     irq, passes, pending);
++			process_channel_irqs(bdev, pending, trace_irq);
++			pending = readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_EE));
++		}
++		if (passes > 1)
++			tasklet_schedule(&bdev->task);
++
++ 		trace_printk("SLIM BAM irq=%d ee=%u exit src=%#x\n",
++			     irq, bdev->ee, pending);
++	}
++ 
+ 	pm_runtime_mark_last_busy(bdev->dev);
++
++	  trace_printk("SLIM BAM irq=%d ee=%u exit src=%#x\n",
++			     irq, bdev->ee,
++			     readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_EE)));
++
+ 	pm_runtime_put_autosuspend(bdev->dev);
+ 
+ 	return IRQ_HANDLED;
+@@ -997,6 +1053,48 @@ static enum dma_status bam_tx_status(struct dma_chan *chan, dma_cookie_t cookie,
+ 	return ret;
+ }
+ 
++/* Temporary SLIMbus timeout diagnostic. Offsets are FIFO slots. */
++void qcom_bam_trace_tx_pipe(struct dma_chan *chan, unsigned int cookie)
++{
++	struct bam_chan *bchan;
++	struct bam_device *bdev;
++	u32 offset, ctrl, irq, enable, src, mask, fifo;
++	int active;
++
++	if (chan->device->device_tx_status != bam_tx_status)
++		return;
++
++	bchan = to_bam_chan(chan);
++	bdev = bchan->bdev;
++	active = pm_runtime_get_if_active(bdev->dev);
++	scoped_guard(spinlock_irqsave, &bchan->vc.lock) {
++		dev_info(bdev->dev,
++			 "BAM TX timeout cookie=%u pipe=%u ee=%u pm_ref=%d init=%u head=%u tail=%u irq_count=%u last_irq=%#x last_irq_slot=%u\n",
++			 cookie, bchan->id, bdev->ee, active,
++			 bchan->initialized, bchan->head, bchan->tail, bchan->irq_count,
++			 bchan->last_irq_status, bchan->last_irq_slot);
++		if (active <= 0 || !bchan->initialized)
++			break;
++
++		offset = readl_relaxed(bam_addr(bdev, bchan->id, BAM_P_SW_OFSTS));
++		ctrl = readl_relaxed(bam_addr(bdev, bchan->id, BAM_P_CTRL));
++		irq = readl_relaxed(bam_addr(bdev, bchan->id, BAM_P_IRQ_STTS));
++		enable = readl_relaxed(bam_addr(bdev, bchan->id, BAM_P_IRQ_EN));
++		src = readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_EE));
++		mask = readl_relaxed(bam_addr(bdev, 0, BAM_IRQ_SRCS_MSK_EE));
++		fifo = readl_relaxed(bam_addr(bdev, bchan->id, BAM_P_DESC_FIFO_ADDR));
++		dev_info(bdev->dev,
++			 "BAM TX hardware cookie=%u pipe=%u hw_slot=%u ctrl=%#x irq=%#x irq_en=%#x ee_src=%#x ee_mask=%#x fifo=%#x expected=%#x\n",
++			 cookie, bchan->id,
++			 (u32)((offset & P_SW_OFSTS_MASK) / sizeof(struct bam_desc_hw)),
++			 ctrl, irq, enable, src, mask, fifo,
++			 lower_32_bits(ALIGN(bchan->fifo_phys, sizeof(struct bam_desc_hw))));
++	}
++	if (active > 0)
++		pm_runtime_put_autosuspend(bdev->dev);
++}
++EXPORT_SYMBOL_GPL(qcom_bam_trace_tx_pipe);
++
+ /**
+  * bam_apply_new_config
+  * @bchan: bam dma channel
+@@ -1035,6 +1133,8 @@ static void bam_start_dma(struct bam_chan *bchan)
+ 					sizeof(struct bam_desc_hw));
+ 	int ret;
+ 	unsigned int avail;
++	dma_cookie_t first_cookie;
++	u32 event_offset;
+ 	struct dmaengine_desc_callback cb;
+ 
+ 	lockdep_assert_held(&bchan->vc.lock);
+@@ -1046,6 +1146,7 @@ static void bam_start_dma(struct bam_chan *bchan)
+ 	if (ret < 0)
+ 		return;
+ 
++	first_cookie = vd->tx.cookie;
+ 	while (vd && !IS_BUSY(bchan)) {
+ 		list_del(&vd->node);
+ 
+@@ -1110,10 +1211,17 @@ static void bam_start_dma(struct bam_chan *bchan)
+ 		list_add_tail(&async_desc->desc_node, &bchan->desc_list);
+ 	}
+ 
++	event_offset = bchan->tail * sizeof(struct bam_desc_hw);
++
+ 	/* ensure descriptor writes and dma start not reordered */
+ 	wmb();
+-	writel_relaxed(bchan->tail * sizeof(struct bam_desc_hw),
+-			bam_addr(bdev, bchan->id, BAM_P_EVNT_REG));
++	writel_relaxed(event_offset, bam_addr(bdev, bchan->id, BAM_P_EVNT_REG));
++	if (async_desc && bchan->id == 4 &&
++	    !strcmp(dev_name(bdev->dev), "17184000.dma-controller"))
++		dev_info(bdev->dev,
++			 "BAM TX event write pipe=%u first_cookie=%d last_cookie=%d head=%u tail=%u offset=%#x\n",
++			 bchan->id, first_cookie, async_desc->vd.tx.cookie,
++			 bchan->head, bchan->tail, event_offset);
+ 
+ 	pm_runtime_mark_last_busy(bdev->dev);
+ 	pm_runtime_put_autosuspend(bdev->dev);
 diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
-index 6b601a4b89db..d3d8baf6f6e8 100644
+index db23e88155e8..d18c93bb81f1 100644
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
-@@ -2292,6 +2292,7 @@ static const struct of_device_id qcom_scm_qseecom_allowlist[] __maybe_unused = {
- 	{ .compatible = "asus,zenbook-a14-ux3407qa" },
+@@ -2316,6 +2316,7 @@ static const struct of_device_id qcom_scm_qseecom_allowlist[] __maybe_unused = {
  	{ .compatible = "asus,zenbook-a14-ux3407ra" },
+ 	{ .compatible = "asus,zenbook-a16-ux3607oa" },
  	{ .compatible = "dell,inspiron-14-plus-7441" },
 +	{ .compatible = "dell,inspiron-3420-sc8180xp" },
  	{ .compatible = "dell,latitude-7455" },
  	{ .compatible = "dell,xps13-9345" },
  	{ .compatible = "ecs,liva-qc710" },
 diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
-index 8b3bb2fd433b..672da35a7069 100644
+index 1f04503f718c..fae20a131981 100644
 --- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
-@@ -1273,7 +1273,11 @@ static int hw_init(struct msm_gpu *gpu)
- 	if (!(adreno_is_a650_family(adreno_gpu) ||
+@@ -1280,7 +1280,8 @@ static int hw_init(struct msm_gpu *gpu)
  	      adreno_is_a702(adreno_gpu) ||
  	      adreno_is_a730(adreno_gpu))) {
--		gmem_range_min = adreno_is_a740_family(adreno_gpu) ? SZ_16M : SZ_1M;
-+		gmem_range_min = SZ_1M;
-+		if (adreno_is_a740_family(adreno_gpu))
-+			gmem_range_min = SZ_16M;
-+		else if (adreno_is_a680(adreno_gpu))
-+			gmem_range_min = 0;
+ 		gmem_range_min = (adreno_is_a740_family(adreno_gpu) ||
+-				  adreno_is_a722(adreno_gpu)) ? SZ_16M : SZ_1M;
++				  adreno_is_a722(adreno_gpu)) ? SZ_16M : 
++		                 (adreno_is_a680(adreno_gpu) ? 0 : SZ_1M);
  
  		/* Set the GMEM VA range [0x100000:0x100000 + gpu->gmem - 1] */
  		gpu_write64(gpu, REG_A6XX_UCHE_GMEM_RANGE_MIN, gmem_range_min);
 diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.c b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
-index c62c45bb0ddb..ad376cc06ec8 100644
+index dadfe4c69438..0016178692f8 100644
 --- a/drivers/gpu/drm/msm/adreno/adreno_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
-@@ -376,7 +376,7 @@ int adreno_get_param(struct msm_gpu *gpu, struct msm_context *ctx,
- 		*value = adreno_gpu->info->gmem;
+@@ -382,7 +382,7 @@ int adreno_get_param(struct msm_gpu *gpu, struct msm_context *ctx,
+ 		*value = adreno_gpu->gmem;
  		return 0;
  	case MSM_PARAM_GMEM_BASE:
 -		if (adreno_gpu->info->family >= ADRENO_6XX_GEN3)
@@ -652,7 +1259,7 @@ index c62c45bb0ddb..ad376cc06ec8 100644
  		else
  			*value = 0x100000;
 diff --git a/drivers/gpu/drm/msm/msm_gem_vma.c b/drivers/gpu/drm/msm/msm_gem_vma.c
-index c4cfe036066b..08e2565a78ca 100644
+index 1badec3caa7b..669c1b5cd836 100644
 --- a/drivers/gpu/drm/msm/msm_gem_vma.c
 +++ b/drivers/gpu/drm/msm/msm_gem_vma.c
 @@ -389,9 +389,15 @@ msm_gem_vma_new(struct drm_gpuvm *gpuvm, struct drm_gem_object *obj,
@@ -674,24 +1281,2699 @@ index c4cfe036066b..08e2565a78ca 100644
  			goto err_free_vma;
  
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
-index d3effad7a074..e49abd4e1686 100644
+index da83358c97ea..9d35d553c3f3 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 +++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
-@@ -4873,10 +4873,17 @@ static int qmp_pcie_init(struct phy *phy)
- 	 * In this case, we can continue without having the init sequence
- 	 * defined in the driver.
- 	 */
-+	dev_err(qmp->dev,"SKIP INIT: nocsr - %d  STARTREGS - %d  POWERDOWN - %d\n"
-+			,qmp->nocsr_reset
-+			,qphy_checkbits(pcs, cfg->regs[QPHY_START_CTRL], SERDES_START | PCS_START)
-+			,qphy_checkbits(pcs, cfg->regs[QPHY_PCS_POWER_DOWN_CONTROL], cfg->pwrdn_ctrl));
-+
-+		
+@@ -5692,7 +5692,9 @@ static int qmp_pcie_init(struct phy *phy)
  	qmp->skip_init = qmp->nocsr_reset &&
  		qphy_checkbits(pcs, cfg->regs[QPHY_START_CTRL], SERDES_START | PCS_START) &&
  		qphy_checkbits(pcs, cfg->regs[QPHY_PCS_POWER_DOWN_CONTROL], cfg->pwrdn_ctrl);
- 
+-
++ 
 +	qmp->skip_init = 1;
- 	if (!qmp->skip_init && !cfg->tbls.serdes_num) {
- 		dev_err(qmp->dev, "Init sequence not available\n");
- 		return -ENODATA;
++ 
+ 	skip_reset = qmp->skip_init && !qphy_checkbits(pcs, cfg->regs[QPHY_PCS_STATUS],
+ 							    cfg->phy_status);
+ 
+diff --git a/drivers/slimbus/messaging.c b/drivers/slimbus/messaging.c
+index ee127ef42046..8904ec06c3df 100644
+--- a/drivers/slimbus/messaging.c
++++ b/drivers/slimbus/messaging.c
+@@ -146,7 +146,7 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
+ 	}
+ 
+ 	ret = ctrl->xfer_msg(ctrl, txn);
+-	if (ret == -ETIMEDOUT) {
++	if (ret == -ETIMEDOUT || ret == -ENOMEM) {
+ 		slim_free_txn_tid(ctrl, txn);
+ 	} else if (!ret && need_tid && !txn->msg->comp) {
+ 		unsigned long ms = txn->rl + HZ;
+@@ -156,6 +156,9 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
+ 		if (!time_left) {
+ 			ret = -ETIMEDOUT;
+ 			slim_free_txn_tid(ctrl, txn);
++			if (ctrl->read_reply_timeout && txn->mt == SLIM_MSG_MT_CORE
++					&& txn->mc == SLIM_MSG_MC_REQUEST_VALUE)
++				ctrl->read_reply_timeout(ctrl,txn);
+ 		}
+ 	}
+ 
+diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
+index 6e89415712ce..1ef726a9a6e7 100644
+--- a/drivers/slimbus/qcom-ngd-ctrl.c
++++ b/drivers/slimbus/qcom-ngd-ctrl.c
+@@ -10,7 +10,10 @@
+ #include <linux/platform_device.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/dmaengine.h>
++#include <linux/dma/qcom_bam_dma.h>
++#include <linux/iommu.h>
+ #include <linux/slimbus.h>
++#include <linux/slimbus-qcom-ngd.h>
+ #include <linux/delay.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/mutex.h>
+@@ -153,6 +156,8 @@ struct qcom_slim_ngd_ctrl {
+ 	struct device *dev;
+ 	void __iomem *base;
+ 	struct dma_chan *dma_rx_channel;
++	struct dma_chan *trace_rx_channel;
++	struct dma_chan *trace_tx_channel;
+ 	struct dma_chan	*dma_tx_channel;
+ 	struct qcom_slim_ngd_dma_desc rx_desc[QCOM_SLIM_NGD_DESC_NUM];
+ 	struct qcom_slim_ngd_dma_desc txdesc[QCOM_SLIM_NGD_DESC_NUM];
+@@ -560,6 +565,10 @@ static void qcom_slim_ngd_tx_msg_dma_cb(void *args)
+ 	}
+ 
+ 	ctrl->tx_head = (ctrl->tx_head + 1) % QCOM_SLIM_NGD_DESC_NUM;
++	dev_info(ctrl->dev,
++		 "NGD TX complete: idx=%td head=%u tail=%u\n",
++		 desc - ctrl->txdesc,
++		 ctrl->tx_head, ctrl->tx_tail);
+ 	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
+ }
+ 
+@@ -569,6 +578,7 @@ static int qcom_slim_ngd_tx_msg_post(struct qcom_slim_ngd_ctrl *ctrl,
+ 	struct qcom_slim_ngd_dma_desc *desc;
+ 	unsigned long flags;
+ 	int index, offset;
++	dma_cookie_t cookie;
+ 
+ 	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
+ 	offset = buf - ctrl->tx_base;
+@@ -592,8 +602,25 @@ static int qcom_slim_ngd_tx_msg_post(struct qcom_slim_ngd_ctrl *ctrl,
+ 
+ 	desc->desc->callback = qcom_slim_ngd_tx_msg_dma_cb;
+ 	desc->desc->callback_param = desc;
+-	desc->desc->cookie = dmaengine_submit(desc->desc);
++		
++	cookie = dmaengine_submit(desc->desc);
++
++	dev_info(ctrl->dev,
++		 "NGD TX submit: idx=%d cookie=%d dma=%pad "
++		 "len=%d head=%u tail=%u\n",
++		 index, cookie, &desc->phys, len,
++		 ctrl->tx_head, ctrl->tx_tail);
++
++	if (dma_submit_error(cookie)) {
++	    dev_err(ctrl->dev,
++		    "NGD TX DMA submit failed: %d\n",
++		    dma_submit_error(cookie));
++	    spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
++	    return dma_submit_error(cookie);
++	}
++
+ 	dma_async_issue_pending(ctrl->dma_tx_channel);
++
+ 	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
+ 
+ 	return 0;
+@@ -616,6 +643,9 @@ static void qcom_slim_ngd_rx(struct qcom_slim_ngd_ctrl *ctrl, u8 *buf)
+ 	    mt == SLIM_MSG_MT_SRC_REFERRED_USER) ||
+ 		(mc == SLIM_USR_MC_GENERIC_ACK &&
+ 		 mt == SLIM_MSG_MT_SRC_REFERRED_USER)) {
++		if (mt == SLIM_MSG_MT_CORE && mc == SLIM_MSG_MC_REPLY_VALUE && len >= 4)
++			dev_info(ctrl->dev,"NGD READ reply tid=%u la=%#x len=%u\n",
++					buf[3],buf[2],len-4);
+ 		slim_msg_response(&ctrl->ctrl, &buf[4], buf[3], len - 4);
+ 		pm_runtime_mark_last_busy(ctrl->ctrl.dev);
+ 	}
+@@ -625,7 +655,18 @@ static void qcom_slim_ngd_rx_msgq_cb(void *args)
+ {
+ 	struct qcom_slim_ngd_dma_desc *desc = args;
+ 	struct qcom_slim_ngd_ctrl *ctrl = desc->ctrl;
+-
++	struct dma_tx_state tx_state;
++	dma_cookie_t cookie = desc->desc->cookie;
++	enum dma_status status;
++
++	status = dmaengine_tx_status(ctrl->dma_rx_channel,
++				    cookie, &tx_state);
++
++	dev_err(ctrl->dev,
++		"NGD RX complete: cookie=%d status=%d "
++		"residue=%u dma=%pad data=%*ph\n",
++		cookie, status, tx_state.residue,
++		&desc->phys, 16, desc->base);
+ 	qcom_slim_ngd_rx(ctrl, (u8 *)desc->base);
+ 	/* Add descriptor back to the queue */
+ 	desc->desc = dmaengine_prep_slave_single(ctrl->dma_rx_channel,
+@@ -665,12 +706,63 @@ static int qcom_slim_ngd_post_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ 		desc->desc->callback = qcom_slim_ngd_rx_msgq_cb;
+ 		desc->desc->callback_param = desc;
+ 		desc->desc->cookie = dmaengine_submit(desc->desc);
++		dev_err(ctrl->dev,
++			"NGD RX submit: idx=%d cookie=%d error=%d\n",
++			i, desc->desc->cookie,
++			dma_submit_error(desc->desc->cookie));
+ 	}
+ 	dma_async_issue_pending(ctrl->dma_rx_channel);
++	scoped_guard(spinlock_irqsave,&ctrl->tx_buf_lock)
++		ctrl->trace_rx_channel = ctrl->dma_rx_channel;
+ 
+ 	return 0;
+ }
+ 
++/* Compare the live message buffer in both devices' configured DMA domains. */
++static void qcom_slim_ngd_check_mapping(struct device *owner,
++					struct dma_chan *chan, const char *queue,
++					dma_addr_t base, size_t len)
++{
++	struct device *master = dmaengine_get_dma_device(chan);
++	struct iommu_domain *alloc_domain, *dma_domain;
++	dma_addr_t end = base + len - 1;
++	phys_addr_t alloc_first, alloc_last, dma_first, dma_last;
++	const char *result;
++
++	if (!of_machine_is_compatible("dell,inspiron-3420-sc8180xp"))
++		return;
++
++	alloc_domain = iommu_get_domain_for_dev(owner);
++	dma_domain = iommu_get_domain_for_dev(master);
++	if (!alloc_domain || !dma_domain || !iommu_is_dma_domain(alloc_domain) ||
++	    !iommu_is_dma_domain(dma_domain)) {
++		result = "unverified-domain";
++	} else {
++		alloc_first = iommu_iova_to_phys(alloc_domain, base);
++		alloc_last = iommu_iova_to_phys(alloc_domain, end);
++		if (alloc_domain == dma_domain) {
++			dma_first = alloc_first;
++			dma_last = alloc_last;
++		} else {
++			dma_first = iommu_iova_to_phys(dma_domain, base);
++			dma_last = iommu_iova_to_phys(dma_domain, end);
++		}
++
++		if (!alloc_first || !alloc_last)
++			result = "allocator-translation-unavailable";
++		else if (!dma_first || !dma_last)
++			result = "dma-translation-missing";
++		else if (alloc_first != dma_first || alloc_last != dma_last)
++			result = "different-pages";
++		else
++			result = "match";
++	}
++
++	dev_info(owner, "NGD mapcheck %s dma_dev=%s iova=%pad len=%zu same_domain=%d result=%s\n",
++		 queue, dev_name(master), &base, len,
++		 alloc_domain && alloc_domain == dma_domain, result);
++}
++
+ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+ 	struct device *dev = ctrl->dev;
+@@ -684,14 +776,20 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ 		return ret;
+ 	}
+ 
++	struct device *dma_dev;
++	dma_dev = dmaengine_get_dma_device(ctrl->dma_rx_channel);
++
+ 	size = QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN;
+-	ctrl->rx_base = dma_alloc_coherent(dev, size, &ctrl->rx_phys_base,
++	ctrl->rx_base = dma_alloc_coherent(dma_dev, size, &ctrl->rx_phys_base,
+ 					   GFP_KERNEL);
+ 	if (!ctrl->rx_base) {
+ 		ret = -ENOMEM;
+ 		goto rel_rx;
+ 	}
+ 
++	qcom_slim_ngd_check_mapping(dev, ctrl->dma_rx_channel, "rx",
++				    ctrl->rx_phys_base, size);
++
+ 	ret = qcom_slim_ngd_post_rx_msgq(ctrl);
+ 	if (ret) {
+ 		dev_err(dev, "post_rx_msgq() failed 0x%x\n", ret);
+@@ -701,7 +799,7 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ 	return 0;
+ 
+ rx_post_err:
+-	dma_free_coherent(dev, size, ctrl->rx_base, ctrl->rx_phys_base);
++	dma_free_coherent(dma_dev, size, ctrl->rx_base, ctrl->rx_phys_base);
+ rel_rx:
+ 	dma_release_channel(ctrl->dma_rx_channel);
+ 	return ret;
+@@ -722,17 +820,24 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+ 		return ret;
+ 	}
+ 
++	struct device *dma_dev;
++	dma_dev = dmaengine_get_dma_device(ctrl->dma_tx_channel);
++
+ 	size = ((QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN);
+-	ctrl->tx_base = dma_alloc_coherent(dev, size, &ctrl->tx_phys_base,
++	ctrl->tx_base = dma_alloc_coherent(dma_dev, size, &ctrl->tx_phys_base,
+ 					   GFP_KERNEL);
+ 	if (!ctrl->tx_base) {
+ 		ret = -EINVAL;
+ 		goto rel_tx;
+ 	}
+ 
++	qcom_slim_ngd_check_mapping(dev, ctrl->dma_tx_channel, "tx",
++				    ctrl->tx_phys_base, size);
++
+ 	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
+ 	ctrl->tx_tail = 0;
+ 	ctrl->tx_head = 0;
++	ctrl->trace_tx_channel = ctrl->dma_tx_channel;
+ 	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
+ 
+ 	return 0;
+@@ -782,13 +887,87 @@ static irqreturn_t qcom_slim_ngd_interrupt(int irq, void *d)
+ 	return IRQ_HANDLED;
+ }
+ 
++/* Called with tx_lock held, before another TX can be submitted. */
++static void qcom_slim_ngd_trace_tx(struct qcom_slim_ngd_ctrl *ctrl, int idx,
++				   struct completion *comp, bool timed_out)
++{
++	struct dma_tx_state state = {};
++	struct dma_chan *chan;
++	dma_cookie_t cookie = 0;
++	unsigned long flags;
++	int status = -1;
++	int head, tail;
++	u32 irq, irq_en = 0;
++
++	irq = readl(ctrl->ngd->base + NGD_INT_STAT);
++	if (timed_out)
++		irq_en = readl(ctrl->ngd->base + NGD_INT_EN);
++
++	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
++	head = ctrl->tx_head;
++	tail = ctrl->tx_tail;
++	/* A delayed callback must not signal the expired stack completion. */
++	if (timed_out && ctrl->txdesc[idx].comp == comp)
++		ctrl->txdesc[idx].comp = NULL;
++	chan = ctrl->trace_tx_channel;
++	if (chan) {
++		cookie = READ_ONCE(chan->cookie);
++		status = dmaengine_tx_status(chan, cookie, &state);
++		if (timed_out)
++			qcom_bam_trace_tx_pipe(chan, cookie);
++	}
++	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
++
++	dev_info(ctrl->dev, "NGD TX %s idx=%d cookie=%d status=%d residue=%u irq=%#x head=%d tail=%d\n",
++		 timed_out ? "timeout" : "done", idx, cookie, status,
++		 state.residue, irq, head, tail);
++	if (timed_out)
++		dev_info(ctrl->dev,
++			 "NGD TX timeout regs idx=%d cookie=%d int_stat=%#x int_en=%#x dma_last=%d dma_used=%d\n",
++			 idx, cookie, irq, irq_en, state.last, state.used);
++}
++
++static void qcom_slim_ngd_trace_read(struct slim_controller *sctrl,
++				     const struct slim_msg_txn *txn,
++				     const char *phase)
++{
++	struct qcom_slim_ngd_ctrl *ctrl = dev_get_drvdata(sctrl->dev);
++	struct dma_tx_state state = {};
++	struct dma_chan *chan;
++	dma_cookie_t cookie = 0;
++	int status = -1;
++
++	/* Sample the oldest outstanding RX cookie, or the last one if idle. */
++	scoped_guard(spinlock_irqsave, &ctrl->tx_buf_lock) {
++		chan = ctrl->trace_rx_channel;
++		if (chan) {
++			cookie = READ_ONCE(chan->completed_cookie);
++			if (cookie != READ_ONCE(chan->cookie))
++				cookie = cookie == INT_MAX ? DMA_MIN_COOKIE : cookie + 1;
++			status = dmaengine_tx_status(chan, cookie, &state);
++		}
++	}
++
++	dev_info(ctrl->dev,
++		 "NGD READ %s tid=%u la=%#x ec=%#x offset=%#x len=%u rx_cookie=%d rx_status=%d rx_last=%d rx_used=%d rx_residue=%u\n",
++		 phase, txn->tid, txn->la, txn->ec, txn->msg->start_offset,
++		 txn->msg->num_bytes, cookie, status, state.last, state.used,
++		 state.residue);
++}
++
++static void qcom_slim_ngd_read_reply_timeout(struct slim_controller *sctrl,
++					     const struct slim_msg_txn *txn)
++{
++	qcom_slim_ngd_trace_read(sctrl, txn, "reply-timeout");
++}
++
+ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 				  struct slim_msg_txn *txn)
+ {
+ 	struct qcom_slim_ngd_ctrl *ctrl = dev_get_drvdata(sctrl->dev);
+ 	DECLARE_COMPLETION_ONSTACK(tx_sent);
+ 	DECLARE_COMPLETION_ONSTACK(done);
+-	int ret, i;
++	int ret, i, idx;
+ 	unsigned long time_left;
+ 	u8 wbuf[SLIM_MSGQ_BUF_LEN];
+ 	u8 rbuf[SLIM_MSGQ_BUF_LEN];
+@@ -885,6 +1064,17 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 		memcpy(puc, txn->msg->wbuf, txn->msg->num_bytes);
+ 
+ 	mutex_lock(&ctrl->tx_lock);
++	idx = ((void *)pbuf - ctrl->tx_base) / SLIM_MSGQ_BUF_LEN;
++	/* Trace the final message after any NGD manager translation. */
++	dev_info(ctrl->dev,
++		 "NGD TX packet idx=%d mt=%#x mc=%#x dt=%u la=%#x len=%u data=%*ph\n",
++		 idx,
++		 txn->mt, txn->mc, txn->dt, la, txn->rl,
++		 txn->msg->wbuf ? min_t(int, txn->msg->num_bytes, 8) : 0,
++		 txn->msg->wbuf);
++	if (txn->mt == SLIM_MSG_MT_CORE && txn->mc == SLIM_MSG_MC_REQUEST_VALUE)
++		qcom_slim_ngd_trace_read(sctrl,txn,"send");
++
+ 	ret = qcom_slim_ngd_tx_msg_post(ctrl, pbuf, txn->rl);
+ 	if (ret) {
+ 		mutex_unlock(&ctrl->tx_lock);
+@@ -892,8 +1082,9 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 	}
+ 
+ 	time_left = wait_for_completion_timeout(&tx_sent, HZ);
++	qcom_slim_ngd_trace_tx(ctrl, idx, &tx_sent, !time_left);
+ 	if (!time_left) {
+-		dev_err(sctrl->dev, "TX timed out:MC:0x%x,mt:0x%x", txn->mc,
++		dev_err(sctrl->dev, "NGD TX DMA completion timeout:MC:0x%x,mt:0x%x", txn->mc,
+ 					txn->mt);
+ 		mutex_unlock(&ctrl->tx_lock);
+ 		return -ETIMEDOUT;
+@@ -902,7 +1093,7 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 	if (usr_msg) {
+ 		time_left = wait_for_completion_timeout(&done, HZ);
+ 		if (!time_left) {
+-			dev_err(sctrl->dev, "TX timed out:MC:0x%x,mt:0x%x",
++			dev_err(sctrl->dev, "NGD USR_MSG ACK timeout:MC:0x%x,mt:0x%x",
+ 				txn->mc, txn->mt);
+ 			mutex_unlock(&ctrl->tx_lock);
+ 			return -ETIMEDOUT;
+@@ -913,6 +1104,37 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 	return 0;
+ }
+ 
++void qcom_slim_ngd_log_start_regs(struct slim_device *sdev, const char *phase)
++{
++	struct slim_controller *sctrl = sdev->ctrl;
++	struct qcom_slim_ngd_ctrl *ctrl;
++	void __iomem *base;
++	u32 cfg, status, int_stat, int_en;
++	int active;
++
++	if (sctrl->xfer_msg != qcom_slim_ngd_xfer_msg)
++		return;
++
++	ctrl = dev_get_drvdata(sctrl->dev);
++	active = pm_runtime_get_if_active(sctrl->dev);
++	if (active <= 0) {
++		dev_info(ctrl->dev, "NGD AFE %s: snapshot unavailable pm_ref=%d\n",
++			 phase, active);
++		return;
++	}
++
++	base = ctrl->ngd->base;
++	cfg = readl_relaxed(base + NGD_CFG);
++	status = readl_relaxed(base + NGD_STATUS);
++	int_stat = readl_relaxed(base + NGD_INT_STAT);
++	int_en = readl_relaxed(base + NGD_INT_EN);
++	dev_info(ctrl->dev,
++		 "NGD AFE %s: cfg=%#x status=%#x int_stat=%#x int_en=%#x\n",
++		 phase, cfg, status, int_stat, int_en);
++	pm_runtime_put_autosuspend(sctrl->dev);
++}
++EXPORT_SYMBOL_GPL(qcom_slim_ngd_log_start_regs);
++
+ static int qcom_slim_ngd_xfer_msg_sync(struct slim_controller *ctrl,
+ 				       struct slim_msg_txn *txn)
+ {
+@@ -932,7 +1154,7 @@ static int qcom_slim_ngd_xfer_msg_sync(struct slim_controller *ctrl,
+ 
+ 	time_left = wait_for_completion_timeout(&done, HZ);
+ 	if (!time_left) {
+-		dev_err(ctrl->dev, "TX timed out:MC:0x%x,mt:0x%x", txn->mc,
++		dev_err(ctrl->dev, "NGD SLIMbus reply timeout:MC:0x%x,mt:0x%x", txn->mc,
+ 				txn->mt);
+ 		ret = -ETIMEDOUT;
+ 		goto pm_put;
+@@ -1131,19 +1353,51 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
+ 
+ static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
+ {
+-	if (ctrl->dma_rx_channel) {
+-		dmaengine_terminate_sync(ctrl->dma_rx_channel);
+-		dma_release_channel(ctrl->dma_rx_channel);
+-	}
+-
+-	if (ctrl->dma_tx_channel) {
+-		dmaengine_terminate_sync(ctrl->dma_tx_channel);
+-		dma_release_channel(ctrl->dma_tx_channel);
+-	}
+-
+-	ctrl->dma_tx_channel = ctrl->dma_rx_channel = NULL;
+-
+-	return 0;
++    struct device *dma_dev;
++    dev_warn(ctrl->dev,
++         "Dell NGD exit_dma: state=%d rx=%p tx=%p\n",
++         ctrl->state,
++         ctrl->dma_rx_channel,
++         ctrl->dma_tx_channel);
++
++    if (ctrl->dma_rx_channel) {
++	scoped_guard(spinlock_irqsave, &ctrl->tx_buf_lock)
++		ctrl->trace_rx_channel = NULL;
++        dma_dev = dmaengine_get_dma_device(ctrl->dma_rx_channel);
++
++        dmaengine_terminate_sync(ctrl->dma_rx_channel);
++
++        if (ctrl->rx_base) {
++            dma_free_coherent(dma_dev,
++                QCOM_SLIM_NGD_DESC_NUM * SLIM_MSGQ_BUF_LEN,
++                ctrl->rx_base, ctrl->rx_phys_base);
++            ctrl->rx_base = NULL;
++        }
++
++        dma_release_channel(ctrl->dma_rx_channel);
++    }
++
++    if (ctrl->dma_tx_channel) {
++	scoped_guard(spinlock_irqsave, &ctrl->tx_buf_lock)
++		ctrl->trace_tx_channel = NULL;
++
++        dma_dev = dmaengine_get_dma_device(ctrl->dma_tx_channel);
++        dmaengine_terminate_sync(ctrl->dma_tx_channel);
++
++        if (ctrl->tx_base) {
++            dma_free_coherent(dma_dev,
++                (QCOM_SLIM_NGD_DESC_NUM + 1) * SLIM_MSGQ_BUF_LEN,
++                ctrl->tx_base, ctrl->tx_phys_base);
++            ctrl->tx_base = NULL;
++        }
++
++        dma_release_channel(ctrl->dma_tx_channel);
++    }
++
++    ctrl->dma_tx_channel = NULL;
++    ctrl->dma_rx_channel = NULL;
++
++    return 0;
+ }
+ 
+ static void qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
+@@ -1151,9 +1405,14 @@ static void qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
+ 	u32 cfg = readl_relaxed(ctrl->ngd->base);
+ 
+ 	if (ctrl->state == QCOM_SLIM_NGD_CTRL_DOWN ||
+-		ctrl->state == QCOM_SLIM_NGD_CTRL_ASLEEP)
+-		qcom_slim_ngd_init_dma(ctrl);
++	    ctrl->state == QCOM_SLIM_NGD_CTRL_ASLEEP) {
++	    int ret = qcom_slim_ngd_init_dma(ctrl);
+ 
++	    dev_err(ctrl->dev,
++		    "NGD DMA init: ret=%d rx=%p tx=%p\n",
++		    ret, ctrl->dma_rx_channel,
++		    ctrl->dma_tx_channel);
++	}
+ 	/* By default enable message queues */
+ 	cfg |= NGD_CFG_RX_MSGQ_EN;
+ 	cfg |= NGD_CFG_TX_MSGQ_EN;
+@@ -1207,6 +1466,10 @@ static int qcom_slim_ngd_power_up(struct qcom_slim_ngd_ctrl *ctrl)
+ 		return 0;
+ 	}
+ 
++	dev_err(ctrl->dev,
++		"NGD before reinit: "
++		"status=%08x state=%d\n",
++		laddr, ctrl->state);
+ 	/*
+ 	 * Reinitialize only when registers are not retained or when enumeration
+ 	 * is lost for ngd.
+@@ -1218,14 +1481,33 @@ static int qcom_slim_ngd_power_up(struct qcom_slim_ngd_ctrl *ctrl)
+ 
+ 	writel_relaxed(rx_msgq|SLIM_RX_MSGQ_TIMEOUT_VAL,
+ 				ngd->base + NGD_RX_MSGQ_CFG);
++	dev_err(ctrl->dev,
++		"NGD before ngd_setup: "
++		"status=%08x state=%d\n",
++		laddr, ctrl->state);
+ 	qcom_slim_ngd_setup(ctrl);
+ 
++	dev_err(ctrl->dev,
++		"NGD before capability wait: "
++		"status=%08x state=%d\n",
++		laddr, ctrl->state);
+ 	time_left = wait_for_completion_timeout(&ctrl->reconf, HZ);
+ 	if (!time_left) {
+-		dev_err(ctrl->dev, "capability exchange timed-out\n");
+-		return -ETIMEDOUT;
++	    dev_err(ctrl->dev,
++		"NGD timeout: ver=0x%x state=%d "
++		"cfg=0x%08x status=0x%08x "
++		"int_en=0x%08x int_stat=0x%08x "
++		"rx_cfg=0x%08x\n",
++		ctrl->ver,
++		ctrl->state,
++		readl_relaxed(ngd->base),
++		readl_relaxed(ngd->base + NGD_STATUS),
++		readl_relaxed(ngd->base + NGD_INT_EN),
++		readl_relaxed(ngd->base + NGD_INT_STAT),
++		readl_relaxed(ngd->base + NGD_RX_MSGQ_CFG));
++
++	    return -ETIMEDOUT;
+ 	}
+-
+ 	return 0;
+ }
+ 
+@@ -1253,7 +1535,6 @@ static void qcom_slim_ngd_master_worker(struct work_struct *work)
+ 	int retries = 0;
+ 	u8 wbuf[8];
+ 	int ret = 0;
+-
+ 	ctrl = container_of(work, struct qcom_slim_ngd_ctrl, m_work);
+ 	txn.dt = SLIM_MSG_DEST_LOGICALADDR;
+ 	txn.ec = 0;
+@@ -1453,6 +1734,11 @@ static void qcom_slim_ngd_up_worker(struct work_struct *work)
+ 
+ 	ctrl = container_of(work, struct qcom_slim_ngd_ctrl, ngd_up_work);
+ 
++	dev_warn(ctrl->dev,
++		 "Dell NGD up_worker: state=%d qmi_ready=%d\n",
++		 ctrl->state,
++		 completion_done(&ctrl->qmi_up));
++
+ 	/* Make sure qmi service is up before continuing */
+ 	if (!wait_for_completion_interruptible_timeout(&ctrl->qmi_up,
+ 						       msecs_to_jiffies(MSEC_PER_SEC))) {
+@@ -1468,6 +1754,13 @@ static void qcom_slim_ngd_up_worker(struct work_struct *work)
+ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
+ 					unsigned long action)
+ {
++	dev_warn(ctrl->dev,
++		 "Dell NGD SSR/PDR: action=%lu state=%d "
++		 "rx=%p tx=%p\n",
++		 action, ctrl->state,
++		 ctrl->dma_rx_channel,
++		 ctrl->dma_tx_channel);
++
+ 	switch (action) {
+ 	case QCOM_SSR_BEFORE_SHUTDOWN:
+ 	case SERVREG_SERVICE_STATE_DOWN:
+@@ -1626,6 +1919,7 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
+ 	ctrl->ctrl.get_laddr = qcom_slim_ngd_get_laddr;
+ 	ctrl->ctrl.enable_stream = qcom_slim_ngd_enable_stream;
+ 	ctrl->ctrl.xfer_msg = qcom_slim_ngd_xfer_msg;
++	ctrl->ctrl.read_reply_timeout = qcom_slim_ngd_read_reply_timeout;
+ 	ctrl->ctrl.wakeup = NULL;
+ 	ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
+ 
+@@ -1720,12 +2014,19 @@ static int __maybe_unused qcom_slim_ngd_runtime_suspend(struct device *dev)
+ {
+ 	struct qcom_slim_ngd_ctrl *ctrl = dev_get_drvdata(dev);
+ 	int ret = 0;
++	dev_info(ctrl->dev,
++		 "NGD suspend: state=%d rx=%p tx=%p\n",
++		 ctrl->state, ctrl->dma_rx_channel,
++		 ctrl->dma_tx_channel);
+ 
+ 	qcom_slim_ngd_exit_dma(ctrl);
+ 	if (!ctrl->qmi.handle)
+ 		return 0;
+ 
+ 	ret = qcom_slim_qmi_power_request(ctrl, false);
++	dev_info(ctrl->dev,
++		 "NGD suspend: QMI ret=%d state=%d\n",
++		 ret, ctrl->state);
+ 	if (ret && ret != -EBUSY)
+ 		dev_info(ctrl->dev, "slim resource not idle:%d\n", ret);
+ 	if (!ret || ret == -ETIMEDOUT)
+diff --git a/drivers/slimbus/slimbus.h b/drivers/slimbus/slimbus.h
+index 00a7f112574b..79a65490ab7e 100644
+--- a/drivers/slimbus/slimbus.h
++++ b/drivers/slimbus/slimbus.h
+@@ -420,6 +420,8 @@ struct slim_controller {
+ 	int		(*enable_stream)(struct slim_stream_runtime *rt);
+ 	int		(*disable_stream)(struct slim_stream_runtime *rt);
+ 	int			(*wakeup)(struct slim_controller *ctrl);
++	void			(*read_reply_timeout)(struct slim_controller *ctrl,
++							const struct slim_msg_txn *txn);
+ };
+ 
+ int slim_device_report_present(struct slim_controller *ctrl,
+diff --git a/drivers/slimbus/stream.c b/drivers/slimbus/stream.c
+index b4e70a7edd1c..39e8d9d472c0 100644
+--- a/drivers/slimbus/stream.c
++++ b/drivers/slimbus/stream.c
+@@ -206,13 +206,20 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
+ {
+ 	struct slim_controller *ctrl = rt->dev->ctrl;
+ 	struct slim_port *port;
+-	int num_ports, i, port_id, prrate;
++	int num_ports, i, port_id, prrate, ret;
+ 
+ 	if (rt->ports) {
+ 		dev_err(&rt->dev->dev, "Stream already Prepared\n");
+ 		return -EINVAL;
+ 	}
+ 
++	prrate = slim_get_prate_code(cfg->rate);
++	if (prrate < 0) {
++		dev_err(&rt->dev->dev, "Cannot get presence rate for rate %d Hz\n",
++			cfg->rate);
++		return prrate;
++	}
++
+ 	num_ports = hweight32(cfg->port_mask);
+ 	rt->ports = kzalloc_objs(*port, num_ports);
+ 	if (!rt->ports)
+@@ -223,13 +230,6 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
+ 	rt->bps = cfg->bps;
+ 	rt->direction = cfg->direction;
+ 
+-	prrate = slim_get_prate_code(cfg->rate);
+-	if (prrate < 0) {
+-		dev_err(&rt->dev->dev, "Cannot get presence rate for rate %d Hz\n",
+-			cfg->rate);
+-		return prrate;
+-	}
+-
+ 	if (cfg->rate % ctrl->a_framer->superfreq) {
+ 		/*
+ 		 * data rate not exactly multiple of super frame,
+@@ -261,11 +261,27 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
+ 		else
+ 			port->direction = SLIM_PORT_SOURCE;
+ 
+-		slim_connect_port_channel(rt, port);
++		ret = slim_connect_port_channel(rt, port);
++		if (ret) {
++			dev_err(&rt->dev->dev, "connect port %u channel %u failed: %d\n",
++				port->id, port->ch.id, ret);
++			goto undo_connections;
++		}
+ 		i++;
+ 	}
+ 
+ 	return 0;
++
++undo_connections:
++	while (i > 0) {
++		port = &rt->ports[--i];
++		if (slim_disconnect_port(rt, port))
++			dev_warn(&rt->dev->dev, "failed to disconnect port %u\n", port->id);
++	}
++	kfree(rt->ports);
++	rt->ports = NULL;
++	rt->num_ports = 0;
++	return ret;
+ }
+ EXPORT_SYMBOL_GPL(slim_stream_prepare);
+ 
+diff --git a/drivers/soc/qcom/rpmh.c b/drivers/soc/qcom/rpmh.c
+index f881c4c757ec..fc8b1b4d7590 100644
+--- a/drivers/soc/qcom/rpmh.c
++++ b/drivers/soc/qcom/rpmh.c
+@@ -231,6 +231,10 @@ int rpmh_read(const struct device *dev, struct tcs_cmd *cmd)
+ 	DECLARE_COMPLETION_ONSTACK(compl);
+ 	DEFINE_RPMH_MSG_ONSTACK(dev, RPMH_ACTIVE_ONLY_STATE, &compl, rpm_msg);
+ 	int ret;
++	if (of_machine_is_compatible("qcom,sc8180x")){
++		cmd->data = 0;
++		return 0;
++	}
+ 
+ 	ret = __fill_rpmh_msg(&rpm_msg, RPMH_ACTIVE_ONLY_STATE, cmd, 1, true);
+ 	if (ret)
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index 55678a30cd4a..41ff08ed2a99 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -199,6 +199,7 @@ struct qcom_swrm_ctrl {
+ 	struct completion enumeration;
+ 	/* Port alloc/free lock */
+ 	struct mutex port_lock;
++	struct mutex ahb_lock;
+ 	struct clk *hclk;
+ 	int irq;
+ 	unsigned int version;
+@@ -332,15 +333,14 @@ static int qcom_swrm_ahb_reg_read(struct qcom_swrm_ctrl *ctrl, int reg,
+ {
+ 	struct regmap *wcd_regmap = ctrl->regmap;
+ 	int ret;
+-
++	mutex_lock(&ctrl->ahb_lock);
+ 	/* pg register + offset */
+ 	ret = regmap_bulk_write(wcd_regmap, SWRM_AHB_BRIDGE_RD_ADDR_0,
+ 			  (u8 *)&reg, 4);
+-	if (ret < 0)
+-		return SDW_CMD_FAIL;
+-
+-	ret = regmap_bulk_read(wcd_regmap, SWRM_AHB_BRIDGE_RD_DATA_0,
+-			       val, 4);
++	if (ret >= 0)
++		ret = regmap_bulk_read(wcd_regmap, SWRM_AHB_BRIDGE_RD_DATA_0,
++		       val, 4);
++	mutex_unlock(&ctrl->ahb_lock);	
+ 	if (ret < 0)
+ 		return SDW_CMD_FAIL;
+ 
+@@ -352,15 +352,16 @@ static int qcom_swrm_ahb_reg_write(struct qcom_swrm_ctrl *ctrl,
+ {
+ 	struct regmap *wcd_regmap = ctrl->regmap;
+ 	int ret;
++	mutex_lock(&ctrl->ahb_lock);
+ 	/* pg register + offset */
+ 	ret = regmap_bulk_write(wcd_regmap, SWRM_AHB_BRIDGE_WR_DATA_0,
+ 			  (u8 *)&val, 4);
+-	if (ret)
+-		return SDW_CMD_FAIL;
+ 
+ 	/* write address register */
+-	ret = regmap_bulk_write(wcd_regmap, SWRM_AHB_BRIDGE_WR_ADDR_0,
+-			  (u8 *)&reg, 4);
++	if (ret == 0)
++		ret = regmap_bulk_write(wcd_regmap, SWRM_AHB_BRIDGE_WR_ADDR_0,
++				  (u8 *)&reg, 4);
++	mutex_unlock(&ctrl->ahb_lock);
+ 	if (ret)
+ 		return SDW_CMD_FAIL;
+ 
+@@ -876,8 +877,35 @@ static bool swrm_wait_for_frame_gen_enabled(struct qcom_swrm_ctrl *ctrl)
+ 	return false;
+ }
+ 
++static bool dell_swrm_late_clk_start = true;
++module_param(dell_swrm_late_clk_start, bool, 0644);
++MODULE_PARM_DESC(dell_swrm_late_clk_start,
++		 "Repeat CLK_START after COMP enable on Dell Inspiron 3420 v1.3");
++
++static bool qcom_swrm_is_dell_v13(struct qcom_swrm_ctrl *ctrl)
++{
++	return ctrl->version == SWRM_VERSION_1_3_0 &&
++	       of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++}
++
++static void qcom_swrm_dell_log_frame(struct qcom_swrm_ctrl *ctrl,
++				    const char *stage, int write_ret)
++{
++	u32 status = 0;
++	int read_ret;
++
++	read_ret = ctrl->reg_read(ctrl, SWRM_COMP_STATUS, &status);
++	dev_info(ctrl->dev,
++		 "Dell SWR startup: %s write_ret=%d status_ret=%d status=%#x\n",
++		 stage, write_ret, read_ret, status);
++}
++
+ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ {
++	bool dell_v13 = qcom_swrm_is_dell_v13(ctrl);
++	bool late_start = dell_v13 && READ_ONCE(dell_swrm_late_clk_start);
++	bool frame_enabled;
++	int ret;
+ 	u32 val;
+ 
+ 	/* Clear Rows and Cols */
+@@ -911,7 +939,9 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 		ctrl->reg_write(ctrl, SWRM_V2_0_CLK_CTRL,
+ 				SWRM_V2_0_CLK_CTRL_CLK_START);
+ 	} else {
+-		ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
++		ret = ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
++		if (dell_v13)
++			qcom_swrm_dell_log_frame(ctrl, "original CLK_START", ret);
+ 	}
+ 
+ 	/* Configure number of retries of a read/write cmd */
+@@ -925,11 +955,15 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 	}
+ 
+ 	/* COMP Enable */
+-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, SWRM_COMP_CFG_ENABLE_MSK);
++	ret = ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, SWRM_COMP_CFG_ENABLE_MSK);
++	if (dell_v13)
++		qcom_swrm_dell_log_frame(ctrl, "initial COMP enable", ret);
+ 
+ 	/* Set IRQ to PULSE */
+-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
+-			SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK);
++	ret = ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
++			      SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK);
++	if (dell_v13)
++		qcom_swrm_dell_log_frame(ctrl, "COMP pulse only", ret);
+ 
+ 	ctrl->reg_write(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_CLEAR],
+ 			0xFFFFFFFF);
+@@ -941,18 +975,23 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 	}
+ 
+ 	/* Set IRQ to PULSE */
+-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
+-			SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK |
+-			SWRM_COMP_CFG_ENABLE_MSK);
++	ret = ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
++			      SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK |
++			      SWRM_COMP_CFG_ENABLE_MSK);
++	if (dell_v13)
++		qcom_swrm_dell_log_frame(ctrl, "final COMP enable", ret);
++
++	if (late_start) {
++		ret = ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
++		qcom_swrm_dell_log_frame(ctrl, "late CLK_START", ret);
++	}
+ 
+-	swrm_wait_for_frame_gen_enabled(ctrl);
++	frame_enabled = swrm_wait_for_frame_gen_enabled(ctrl);
++	if (dell_v13)
++		dev_info(ctrl->dev,
++			 "Dell SWR startup: frame_enabled=%d late_start=%d\n",
++			 frame_enabled, late_start);
+ 	ctrl->slave_status = 0;
+-	ctrl->reg_read(ctrl, SWRM_COMP_PARAMS, &val);
+-
+-	if (ctrl->version >= SWRM_VERSION_3_1_0)
+-		ctrl->wr_fifo_depth = FIELD_GET(SWRM_V3_COMP_PARAMS_WR_FIFO_DEPTH, val);
+-	else
+-		ctrl->wr_fifo_depth = FIELD_GET(SWRM_COMP_PARAMS_WR_FIFO_DEPTH, val);
+ 
+ 	return 0;
+ }
+@@ -1610,6 +1649,7 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	ctrl->dev = dev;
+ 	dev_set_drvdata(&pdev->dev, ctrl);
+ 	mutex_init(&ctrl->port_lock);
++	mutex_init(&ctrl->ahb_lock);
+ 	init_completion(&ctrl->broadcast);
+ 	init_completion(&ctrl->enumeration);
+ 
+@@ -1640,7 +1680,31 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	prop->default_col = data->default_cols;
+ 	prop->default_row = data->default_rows;
+ 
+-	ctrl->reg_read(ctrl, SWRM_COMP_HW_VERSION, &ctrl->version);
++	ret = ctrl->reg_read(ctrl, SWRM_COMP_HW_VERSION, &ctrl->version);
++	if (ret != SDW_CMD_OK) {
++		dev_err(dev, "Failed to read SoundWire hardware version\n");
++		ret = -EIO;
++		goto err_clk;
++	}
++
++	ret = ctrl->reg_read(ctrl, SWRM_COMP_PARAMS, &val);
++	if (ret != SDW_CMD_OK) {
++		ret = -EIO;
++		goto err_clk;
++	}
++	if (ctrl->version >= SWRM_VERSION_3_1_0)
++		ctrl->wr_fifo_depth = FIELD_GET(SWRM_V3_COMP_PARAMS_WR_FIFO_DEPTH, val);
++	else
++		ctrl->wr_fifo_depth = FIELD_GET(SWRM_COMP_PARAMS_WR_FIFO_DEPTH, val);
++
++	dev_info(dev,"SWR hardware version=%#x COMP_PARAMS=%#x write FIFO depth=%u\n",
++		      ctrl->version, val, ctrl->wr_fifo_depth);
++
++	if (!ctrl->wr_fifo_depth) {
++		dev_err(dev, "Invalid write FIFO depth in SWRM_COMP_PARAMS: %#x\n", val);
++		ret = -EINVAL;
++		goto err_clk;
++	}
+ 
+ 	ret = devm_request_threaded_irq(dev, ctrl->irq, NULL,
+ 					qcom_swrm_irq_handler,
+@@ -1679,8 +1743,23 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	qcom_swrm_init(ctrl);
+-	wait_for_completion_timeout(&ctrl->enumeration,
+-				    msecs_to_jiffies(TIMEOUT_MS));
++	if (qcom_swrm_is_dell_v13(ctrl)) {
++		unsigned long remaining;
++		u32 slaves = 0, irq_status = 0;
++		int slave_ret, irq_ret;
++
++		remaining = wait_for_completion_timeout(&ctrl->enumeration,
++							msecs_to_jiffies(TIMEOUT_MS));
++		slave_ret = ctrl->reg_read(ctrl, SWRM_MCP_SLV_STATUS, &slaves);
++		irq_ret = ctrl->reg_read(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_STATUS],
++					 &irq_status);
++		dev_info(dev,
++			 "Dell SWR startup: enumeration_completed=%d slave_ret=%d slaves=%#x irq_ret=%d irq=%#x\n",
++			 !!remaining, slave_ret, slaves, irq_ret, irq_status);
++	} else {
++		wait_for_completion_timeout(&ctrl->enumeration,
++					    msecs_to_jiffies(TIMEOUT_MS));
++	}
+ 	ret = qcom_swrm_register_dais(ctrl);
+ 	if (ret)
+ 		goto err_master_add;
+@@ -1694,6 +1773,10 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
++		pm_runtime_forbid(dev);
++		dev_info(dev, "Dell SWR: runtime PM forbidden\n");
++	}
+ 
+ #ifdef CONFIG_DEBUG_FS
+ 	ctrl->debugfs = debugfs_create_dir("qualcomm-sdw", ctrl->bus.debugfs);
+diff --git a/include/linux/dma/qcom_bam_dma.h b/include/linux/dma/qcom_bam_dma.h
+index d9d07a9ab313..4471a3f1c816 100644
+--- a/include/linux/dma/qcom_bam_dma.h
++++ b/include/linux/dma/qcom_bam_dma.h
+@@ -7,6 +7,17 @@
+ #define _QCOM_BAM_DMA_H
+ 
+ #include <asm/byteorder.h>
++#include <linux/kconfig.h>
++
++struct dma_chan;
++
++#if IS_REACHABLE(CONFIG_QCOM_BAM_DMA)
++void qcom_bam_trace_tx_pipe(struct dma_chan *chan, unsigned int cookie);
++#else
++static inline void qcom_bam_trace_tx_pipe(struct dma_chan *chan, unsigned int cookie)
++{
++}
++#endif
+ 
+ /*
+  * This data type corresponds to the native Command Element
+diff --git a/include/linux/slimbus-qcom-ngd.h b/include/linux/slimbus-qcom-ngd.h
+new file mode 100644
+index 000000000000..aa1c76af5fa8
+--- /dev/null
++++ b/include/linux/slimbus-qcom-ngd.h
+@@ -0,0 +1,18 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _LINUX_SLIMBUS_QCOM_NGD_H
++#define _LINUX_SLIMBUS_QCOM_NGD_H
++
++#include <linux/kconfig.h>
++
++struct slim_device;
++
++#if IS_REACHABLE(CONFIG_SLIM_QCOM_NGD_CTRL)
++void qcom_slim_ngd_log_start_regs(struct slim_device *sdev, const char *phase);
++#else
++static inline void qcom_slim_ngd_log_start_regs(struct slim_device *sdev,
++					       const char *phase)
++{
++}
++#endif
++
++#endif
+diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+index caca5cc25100..4882f567085d 100644
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -13,6 +13,7 @@
+ #include <linux/of_clk.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/preempt.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
+ #include <linux/slimbus.h>
+@@ -26,6 +27,16 @@
+ 
+ #include <dt-bindings/sound/qcom,wcd934x.h>
+ 
++static bool dell_trigger_read_only;
++module_param(dell_trigger_read_only, bool, 0644);
++MODULE_PARM_DESC(dell_trigger_read_only,
++		 "Probe WCD934x RX2 playback START context and cancel playback");
++
++static bool dell_trigger_cancel_only;
++module_param(dell_trigger_cancel_only, bool, 0644);
++MODULE_PARM_DESC(dell_trigger_cancel_only,
++		 "Skip the SLIMbus read in the Dell RX2 START probe");
++
+ #define WCD934X_RATES_MASK (SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 |\
+ 			    SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_48000 |\
+ 			    SNDRV_PCM_RATE_96000 | SNDRV_PCM_RATE_192000)
+@@ -551,6 +562,8 @@ struct wcd934x_codec {
+ 	struct wcd_mbhc_config mbhc_cfg;
+ 	struct wcd_mbhc_intr intr_ids;
+ 	bool mbhc_started;
++	struct mutex mbhc_micb_lock;
++	bool mbhc_micb_enabled[WCD934X_MAX_MICBIAS];
+ 	struct mutex micb_lock;
+ 	u32 micb_ref[WCD934X_MAX_MICBIAS];
+ 	u32 pullup_ref[WCD934X_MAX_MICBIAS];
+@@ -1751,6 +1764,21 @@ static int wcd934x_slim_set_hw_params(struct wcd934x_codec *wcd,
+ 				goto err;
+ 		}
+ 	}
++	
++	dev_warn(wcd->dev,
++		 "Dell WCD SLIM: direction=%d count=%u "
++		 "port_mask=0x%x rate=%u bps=%u\n",
++		 direction,
++		 cfg->ch_count,
++		 cfg->port_mask,
++		 cfg->rate,
++		 cfg->bps);
++
++	list_for_each_entry(ch, slim_ch_list, list) {
++	    dev_warn(wcd->dev,
++		     "Dell WCD SLIM: shared=%u port=%u shift=%u\n",
++		     ch->ch_num, ch->port, ch->shift);
++	}
+ 
+ 	dai_data->sruntime = slim_stream_allocate(wcd->sdev, "WCD934x-SLIM");
+ 
+@@ -1870,19 +1898,96 @@ static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
+ 	struct wcd_slim_codec_dai_data *dai_data;
+ 	struct wcd934x_codec *wcd;
+ 	struct slim_stream_config *cfg;
++	bool playback = substream->stream == SNDRV_PCM_STREAM_PLAYBACK;
++	int ret;
+ 
+ 	wcd = snd_soc_component_get_drvdata(dai->component);
+ 
+ 	dai_data = &wcd->dai[dai->id];
+ 
++	if (READ_ONCE(dell_trigger_read_only) &&
++	    cmd == SNDRV_PCM_TRIGGER_START &&
++	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	    dai->id == AIF2_PB &&
++	    of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
++		bool nonatomic = substream->pcm->nonatomic;
++		bool atomic_context = in_atomic();
++		bool irq_off = irqs_disabled();
++		int probe_ret;
++
++		dev_info(wcd->dev,
++			 "WCD trigger probe: nonatomic=%d in_atomic=%d irqs_disabled=%d\n",
++			 nonatomic, atomic_context, irq_off);
++
++		/* SLIMbus reads can sleep waiting for the reply. */
++		if (!nonatomic || atomic_context || irq_off) {
++			dev_info(wcd->dev,
++				 "WCD trigger probe: skipped read, context cannot sleep\n");
++			return -EWOULDBLOCK;
++		}
++
++		dev_info(wcd->dev, "WCD trigger probe: reading IFC offset 0x800\n");
++		probe_ret = slim_readb(wcd->sidev, 0x800);
++		dev_info(wcd->dev, "WCD trigger probe: read ret=%d, cancelling playback\n",
++			 probe_ret);
++		return probe_ret < 0 ? probe_ret : -ECANCELED;
++	}
++
++	if (playback)
++		dev_info(wcd->dev, "WCD playback trigger cmd=%d dai=%s\n", cmd, dai->name);
++
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_START:
++		if (READ_ONCE(dell_trigger_read_only) &&
++		    substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++		    dai->id == AIF2_PB &&
++		    of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
++			bool nonatomic = substream->pcm->nonatomic;
++			bool atomic_context = in_atomic();
++			bool irq_off = irqs_disabled();
++			int probe_ret;
++
++			dev_info(wcd->dev,
++				 "WCD trigger probe: nonatomic=%d in_atomic=%d irqs_disabled=%d\n",
++				 nonatomic, atomic_context, irq_off);
++			if (READ_ONCE(dell_trigger_cancel_only)) {
++				dev_info(wcd->dev,
++					 "WCD trigger control: cancelling START before any SLIMbus read\n");
++				return -ECANCELED;
++			}
++
++			/* SLIMbus reads can sleep waiting for the reply. */
++			if (!nonatomic || atomic_context || irq_off) {
++				dev_info(wcd->dev,
++					 "WCD trigger probe: skipped read, context cannot sleep\n");
++				return -EWOULDBLOCK;
++			}
++
++			dev_info(wcd->dev, "WCD trigger probe: reading IFC offset 0x800\n");
++			probe_ret = slim_readb(wcd->sidev, 0x800);
++			dev_info(wcd->dev, "WCD trigger probe: read ret=%d, cancelling playback\n",
++				 probe_ret);
++			return probe_ret < 0 ? probe_ret : -ECANCELED;
++		}
++		fallthrough;
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		cfg = &dai_data->sconfig;
+-		slim_stream_prepare(dai_data->sruntime, cfg);
+-		slim_stream_enable(dai_data->sruntime);
+-		break;
++
++		if (playback)
++			dev_info(wcd->dev, "WCD playback prepare enter\n");
++		ret = slim_stream_prepare(dai_data->sruntime, cfg);
++		if (playback)
++			dev_info(wcd->dev, "WCD playback prepare ret=%d\n", ret);
++		if (ret)
++			return ret;
++
++		ret = slim_stream_enable(dai_data->sruntime);
++		if (playback)
++			dev_info(wcd->dev, "WCD playback enable ret=%d\n", ret);
++		if (ret)
++			slim_stream_unprepare(dai_data->sruntime);
++		return ret;
+ 	case SNDRV_PCM_TRIGGER_STOP:
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+@@ -2448,17 +2553,40 @@ static int wcd934x_mbhc_request_micbias(struct snd_soc_component *component,
+ 					int micb_num, int req)
+ {
+ 	struct wcd934x_codec *wcd = dev_get_drvdata(component->dev);
+-	int ret;
++	bool enable = req == MICB_ENABLE;
++	int micb_index, ret;
+ 
+-	if (req == MICB_ENABLE)
+-		__wcd934x_cdc_mclk_enable(wcd, true);
++	if (!enable && req != MICB_DISABLE)
++		return wcd934x_micbias_control(component, micb_num, req, false);
++
++	if (micb_num < MIC_BIAS_1 || micb_num > MIC_BIAS_4)
++		return -EINVAL;
++	micb_index = micb_num - MIC_BIAS_1;
++
++	guard(mutex)(&wcd->mbhc_micb_lock);
++
++	/* Detection cleanup and unplug may both release the same request. */
++	if (wcd->mbhc_micb_enabled[micb_index] == enable)
++		return 0;
++
++	if (enable) {
++		ret = __wcd934x_cdc_mclk_enable(wcd, true);
++		if (ret)
++			return ret;
++	}
+ 
+ 	ret = wcd934x_micbias_control(component, micb_num, req, false);
++	if (ret) {
++		if (enable)
++			__wcd934x_cdc_mclk_enable(wcd, false);
++		return ret;
++	}
+ 
+-	if (req == MICB_DISABLE)
+-		__wcd934x_cdc_mclk_enable(wcd, false);
++	wcd->mbhc_micb_enabled[micb_index] = enable;
++	if (!enable)
++		return __wcd934x_cdc_mclk_enable(wcd, false);
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ static void wcd934x_mbhc_micb_ramp_control(struct snd_soc_component *component,
+@@ -5401,11 +5529,11 @@ static const struct snd_soc_dapm_widget wcd934x_dapm_widgets[] = {
+ 	SND_SOC_DAPM_SUPPLY("SBOOST0", WCD934X_CDC_RX7_RX_PATH_CFG1,
+ 			 0, 0, NULL, 0),
+ 	SND_SOC_DAPM_SUPPLY("SBOOST0_CLK", WCD934X_CDC_BOOST0_BOOST_PATH_CTL,
+-			    0, 0, NULL, 0),
++			    4, 0, NULL, 0),
+ 	SND_SOC_DAPM_SUPPLY("SBOOST1", WCD934X_CDC_RX8_RX_PATH_CFG1,
+ 			 0, 0, NULL, 0),
+ 	SND_SOC_DAPM_SUPPLY("SBOOST1_CLK", WCD934X_CDC_BOOST1_BOOST_PATH_CTL,
+-			    0, 0, NULL, 0),
++			    4, 0, NULL, 0),
+ 	SND_SOC_DAPM_SUPPLY("INT0_CLK", SND_SOC_NOPM, INTERP_EAR, 0,
+ 			    wcd934x_codec_enable_interp_clk,
+ 			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
+@@ -5848,6 +5976,7 @@ static int wcd934x_codec_probe(struct platform_device *pdev)
+ 	wcd->extclk = data->extclk;
+ 	wcd->sdev = to_slim_device(data->dev);
+ 	mutex_init(&wcd->sysclk_mutex);
++	mutex_init(&wcd->mbhc_micb_lock);
+ 	mutex_init(&wcd->micb_lock);
+ 	wcd->common.dev = dev->parent;
+ 	wcd->common.max_bias = 4;
+diff --git a/sound/soc/codecs/wsa881x.c b/sound/soc/codecs/wsa881x.c
+index 4f3e6bc29c7e..b0c31434b8b7 100644
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -7,6 +7,7 @@
+ #include <linux/module.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
++#include <linux/of.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/soundwire/sdw.h>
+ #include <linux/soundwire/sdw_registers.h>
+@@ -1128,6 +1129,11 @@ static int wsa881x_probe(struct sdw_slave *pdev,
+ 
+ 	gpiod_set_value_cansleep(wsa881x->sd_n, 0);
+ 
++	if (wsa881x->sd_n)
++	    dev_info(dev,
++		     "Dell WSA: probe enabled, GPIO raw=%d\n",
++		     gpiod_get_raw_value_cansleep(wsa881x->sd_n));
++
+ 	dev_set_drvdata(dev, wsa881x);
+ 	wsa881x->slave = pdev;
+ 	wsa881x->dev = dev;
+@@ -1151,6 +1157,14 @@ static int wsa881x_probe(struct sdw_slave *pdev,
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
+ 
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
++		pm_runtime_forbid(dev);
++
++		dev_info(dev, "Dell WSA: runtime PM forbidden, GPIO raw=%d\n",
++			 wsa881x->sd_n ?
++			 gpiod_get_raw_value_cansleep(wsa881x->sd_n) : -1);
++	}
++
+ 	return devm_snd_soc_register_component(dev,
+ 					       &wsa881x_component_drv,
+ 					       wsa881x_dais,
+diff --git a/sound/soc/dell-pcm-diag.h b/sound/soc/dell-pcm-diag.h
+new file mode 100644
+index 000000000000..cec776f97144
+--- /dev/null
++++ b/sound/soc/dell-pcm-diag.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef __SOUND_SOC_DELL_PCM_DIAG_H
++#define __SOUND_SOC_DELL_PCM_DIAG_H
++
++#include <linux/types.h>
++
++bool snd_soc_dell_pcm_diag_enabled(int stream);
++
++#endif
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index 920345609d2c..7ae289dfe5a3 100644
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -3,12 +3,16 @@
+ // Copyright (c) 2018, Linaro Limited
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
++#include <linux/delay.h>
+ #include <linux/err.h>
+ #include <linux/init.h>
+ #include <linux/module.h>
+ #include <linux/device.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
++#include <linux/slimbus.h>
++#include <linux/slimbus-qcom-ngd.h>
+ #include <sound/pcm.h>
+ #include <sound/soc.h>
+ #include <sound/pcm_params.h>
+@@ -59,11 +63,11 @@ static int q6slim_hw_params(struct snd_pcm_substream *substream,
+ 		pr_err("%s: format %d\n",
+ 			__func__, params_format(params));
+ 		return -EINVAL;
++	
+ 	}
+ 
+ 	return 0;
+ }
+-
+ static int q6hdmi_hw_params(struct snd_pcm_substream *substream,
+ 				struct snd_pcm_hw_params *params,
+ 				struct snd_soc_dai *dai)
+@@ -384,12 +388,111 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+ 
+ }
+ 
++#if IS_REACHABLE(CONFIG_SLIMBUS)
++static bool dell_hold_device_start;
++module_param(dell_hold_device_start, bool, 0644);
++MODULE_PARM_DESC(dell_hold_device_start,
++		 "Hold Dell SLIMBUS_1_RX DEVICE_START and repeat the pre-start read");
++
++static bool dell_start_only;
++module_param(dell_start_only, bool, 0644);
++MODULE_PARM_DESC(dell_start_only,
++		 "Start Dell SLIMBUS_1_RX, observe for 10 seconds, then stop");
++
++static bool dell_post_start_read;
++module_param(dell_post_start_read, bool, 0644);
++MODULE_PARM_DESC(dell_post_start_read,
++		 "Read WCD934x offset 0x800 after START in Dell start-only mode");
++
++enum q6afe_dell_probe_phase {
++	DELL_PROBE_BEFORE_START,
++	DELL_PROBE_AFTER_START,
++	DELL_PROBE_AFTER_START_READ,
++};
++
++static int q6afe_dell_probe(void *data, enum q6afe_dell_probe_phase phase)
++{
++	struct snd_soc_pcm_runtime *rtd = data;
++	struct device_node *ifc_node;
++	struct snd_soc_dai *codec_dai;
++	struct slim_device *codec, *ifc;
++	struct device *parent;
++	bool hold_start = READ_ONCE(dell_hold_device_start);
++	int i, ret;
++
++	for_each_rtd_codec_dais(rtd, i, codec_dai) {
++		if (strcmp(codec_dai->name, "wcd934x_rx2"))
++			continue;
++
++		parent = codec_dai->component->dev->parent;
++		if (!parent || parent->bus != &slimbus_bus)
++			break;
++
++		ifc_node = of_parse_phandle(parent->of_node, "slim-ifc-dev", 0);
++		if (!ifc_node)
++			break;
++
++		codec = to_slim_device(parent);
++		ifc = of_slim_get_device(codec->ctrl, ifc_node);
++		of_node_put(ifc_node);
++		if (!ifc)
++			break;
++
++		if (phase == DELL_PROBE_AFTER_START) {
++			qcom_slim_ngd_log_start_regs(ifc, "after DEVICE_START");
++			put_device(&ifc->dev);
++			return 0;
++		}
++
++		if (phase == DELL_PROBE_AFTER_START_READ) {
++			dev_info(rtd->dev, "AFE post-START probe: reading WCD offset 0x800\n");
++			ret = slim_readb(ifc, 0x800);
++			dev_info(rtd->dev, "AFE post-START probe: read ret=%d\n", ret);
++			put_device(&ifc->dev);
++			return ret < 0 ? ret : 0;
++		}
++
++		dev_info(rtd->dev, "WCD pre-start SLIM read: offset=0x800\n");
++		ret = slim_readb(ifc, 0x800);
++		dev_info(rtd->dev, "WCD pre-start SLIM read: ret=%d\n", ret);
++		if (ret >= 0 && hold_start) {
++			dev_info(rtd->dev, "AFE control: withholding DEVICE_START, waiting 13 ms\n");
++			usleep_range(13000, 14000);
++			dev_info(rtd->dev, "WCD delayed SLIM read: offset=0x800\n");
++			ret = slim_readb(ifc, 0x800);
++			dev_info(rtd->dev, "WCD delayed SLIM read: ret=%d\n", ret);
++			if (ret >= 0)
++				ret = -ECANCELED;
++		}
++		if (ret >= 0)
++			qcom_slim_ngd_log_start_regs(ifc, "before DEVICE_START");
++
++		put_device(&ifc->dev);
++		return ret < 0 ? ret : 0;
++	}
++
++	dev_err(rtd->dev, "WCD AFE %s: interface device unavailable\n",
++		phase == DELL_PROBE_BEFORE_START ? "before DEVICE_START" :
++		"after DEVICE_START");
++	return -ENODEV;
++}
++
++static int q6afe_dell_start_probe(void *data, bool post_start)
++{
++	return q6afe_dell_probe(data, post_start ? DELL_PROBE_AFTER_START :
++			       DELL_PROBE_BEFORE_START);
++}
++#endif
++
+ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 		struct snd_soc_dai *dai)
+ {
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+ 	int rc;
+-
++	dev_info(dai->dev,
++		 "AFE PREPARE: dai=%s id=%d started=%d\n",
++		 dai->name, dai->id,
++		 dai_data->is_port_started[dai->id]);
+ 	if (dai_data->is_port_started[dai->id]) {
+ 		/* stop the port and restart with new port config */
+ 		rc = q6afe_port_stop(dai_data->port[dai->id]);
+@@ -397,6 +500,7 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
+ 			return rc;
+ 		}
++		dai_data->is_port_started[dai->id] = false;
+ 	}
+ 
+ 	switch (dai->id) {
+@@ -405,10 +509,25 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 		q6afe_hdmi_port_prepare(dai_data->port[dai->id],
+ 					&dai_data->port_config[dai->id].hdmi);
+ 		break;
+-	case SLIMBUS_0_RX ... SLIMBUS_6_TX:
+-		q6afe_slim_port_prepare(dai_data->port[dai->id],
+-					&dai_data->port_config[dai->id].slim);
++	case SLIMBUS_0_RX ... SLIMBUS_6_TX: {
++	    struct q6afe_slim_cfg *cfg =
++		&dai_data->port_config[dai->id].slim;
++
++		dev_info(dai->dev,
++		     "AFE SLIM config: rate=%u bits=%u channels=%u "
++		     "format=%u map=%u,%u,%u,%u\n",
++		     cfg->sample_rate,
++		     cfg->bit_width,
++		     cfg->num_channels,
++		     cfg->data_format,
++		     cfg->ch_mapping[0],
++		     cfg->ch_mapping[1],
++		     cfg->ch_mapping[2],
++		     cfg->ch_mapping[3]);
++
++		q6afe_slim_port_prepare(dai_data->port[dai->id], cfg);
+ 		break;
++		}
+ 	case SENARY_MI2S_RX ... SENARY_MI2S_TX:
+ 	case QUINARY_MI2S_RX ... QUINARY_MI2S_TX:
+ 	case PRIMARY_MI2S_RX ... QUATERNARY_MI2S_TX:
+@@ -438,7 +557,50 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 		return -EINVAL;
+ 	}
+ 
+-	rc = q6afe_port_start(dai_data->port[dai->id]);
++	dev_info(dai->dev,
++		 "AFE START: dai=%s id=%d\n",
++		 dai->name, dai->id);
++#if IS_REACHABLE(CONFIG_SLIMBUS)
++	if (dai->id == SLIMBUS_1_RX &&
++	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	    of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
++		struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++		bool start_only = READ_ONCE(dell_start_only);
++		bool post_start_read = READ_ONCE(dell_post_start_read);
++
++		if (start_only && READ_ONCE(dell_hold_device_start)) {
++			dev_err(dai->dev, "AFE start-only: disable dell_hold_device_start first\n");
++			return -EINVAL;
++		}
++
++		rc = q6afe_port_start_with_probe(dai_data->port[dai->id],
++					       q6afe_dell_start_probe, rtd);
++		if (!rc && start_only) {
++			int probe_ret = 0;
++
++			dai_data->is_port_started[dai->id] = true;
++			if (post_start_read) {
++				dev_info(dai->dev, "AFE post-START probe: waiting 13-15 ms\n");
++				usleep_range(13000, 15000);
++				probe_ret = q6afe_dell_probe(rtd, DELL_PROBE_AFTER_START_READ);
++			}
++			dev_info(dai->dev, "AFE start-only: START acknowledged, observing for 10 seconds\n");
++			msleep(10000);
++			dev_info(dai->dev, "AFE start-only: observation complete, sending DEVICE_STOP\n");
++			rc = q6afe_port_stop(dai_data->port[dai->id]);
++			if (rc < 0) {
++				dev_err(dai->dev, "AFE start-only: DEVICE_STOP failed (%d)\n", rc);
++				return rc;
++			}
++			dai_data->is_port_started[dai->id] = false;
++			dev_info(dai->dev, "AFE start-only: DEVICE_STOP acknowledged, cancelling playback\n");
++			return probe_ret < 0 ? probe_ret : -ECANCELED;
++		}
++	} else
++#endif
++		rc = q6afe_port_start(dai_data->port[dai->id]);
++	if (rc == -ECANCELED)
++		return rc;
+ 	if (rc < 0) {
+ 		dev_err(dai->dev, "fail to start AFE port %x\n", dai->id);
+ 		return rc;
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index 9ac51c304ead..702b81cfae49 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -1013,6 +1013,41 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 	struct q6afe_port *port;
+ 	uint32_t *vote_res;
+ 
++	/*
++	 * Dell SC8180XP: trace replies to SLIMBUS_1_RX and
++	 * all AFE SET_PARAM / DEVICE_START responses.
++	 */
++	if (hdr->opcode == APR_BASIC_RSP_RESULT) {
++	    if (data->payload_size >= sizeof(*res)) {
++		res = data->payload;
++
++		if (hdr->token == SLIMBUS_1_RX ||
++		    res->opcode == AFE_PORT_CMD_SET_PARAM_V2 ||
++		    res->opcode == AFE_PORT_CMD_DEVICE_START) {
++		    dev_warn(afe->dev,
++			"Dell APR RX: token=%u hdr_opcode=0x%x "
++			"cmd=0x%x status=0x%x payload=%u\n",
++			hdr->token, hdr->opcode,
++			res->opcode, res->status,
++			(unsigned int)data->payload_size);
++		}
++	    } else {
++		dev_warn(afe->dev,
++		    "Dell APR RX SHORT: token=%u hdr_opcode=0x%x "
++		    "payload=%u\n",
++		    hdr->token, hdr->opcode,
++		    (unsigned int)data->payload_size);
++		return 0;
++	    }
++	} else if (hdr->token == SLIMBUS_1_RX) {
++	    dev_warn(afe->dev,
++		"Dell APR RX OTHER: token=%u hdr_opcode=0x%x "
++		"payload=%u\n",
++		hdr->token, hdr->opcode,
++		(unsigned int)data->payload_size);
++	}
++
++
+ 	if (!data->payload_size)
+ 		return 0;
+ 
+@@ -1080,6 +1115,8 @@ static int afe_apr_send_pkt(struct q6afe *afe, struct apr_pkt *pkt,
+ 	wait_queue_head_t *wait;
+ 	struct aprv2_ibasic_rsp_result_t *result;
+ 	int ret;
++	bool dell_trace = port &&
++	    port->id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX;
+ 
+ 	mutex_lock(&afe->lock);
+ 	if (port) {
+@@ -1093,7 +1130,22 @@ static int afe_apr_send_pkt(struct q6afe *afe, struct apr_pkt *pkt,
+ 	result->opcode = 0;
+ 	result->status = 0;
+ 
++	if (dell_trace)
++	    dev_warn(afe->dev,
++		"Dell APR TX: token=%u cmd=0x%x "
++		"expected_rsp=0x%x size=%u\n",
++		pkt->hdr.token,
++		pkt->hdr.opcode,
++		rsp_opcode,
++		pkt->hdr.pkt_size);
++
+ 	ret = apr_send_pkt(afe->apr, pkt);
++
++	if (dell_trace)
++	    dev_warn(afe->dev,
++		     "Dell APR TX RETURN: token=%u ret=%d\n",
++		     pkt->hdr.token, ret);
++
+ 	if (ret < 0) {
+ 		dev_err(afe->dev, "packet not transmitted (%d)\n", ret);
+ 		ret = -EINVAL;
+@@ -1102,6 +1154,18 @@ static int afe_apr_send_pkt(struct q6afe *afe, struct apr_pkt *pkt,
+ 
+ 	ret = wait_event_timeout(*wait, (result->opcode == rsp_opcode),
+ 				 msecs_to_jiffies(TIMEOUT_MS));
++	
++	if (dell_trace)
++	    dev_warn(afe->dev,
++		"Dell APR WAIT: token=%u expected=0x%x "
++		"wait_ret=%d result_opcode=0x%x "
++		"result_status=0x%x\n",
++		pkt->hdr.token,
++		rsp_opcode,
++		ret,
++		result->opcode,
++		result->status);
++
+ 	if (!ret) {
+ 		ret = -ETIMEDOUT;
+ 	} else if (result->status > 0) {
+@@ -1330,6 +1394,7 @@ int q6afe_port_stop(struct q6afe_port *port)
+ 	int ret = 0;
+ 	int index, pkt_size;
+ 
++	dev_info(afe->dev,"AFE STOP requested port=0x%x\n",port_id);
+ 	index = port->token;
+ 	if (index < 0 || index >= AFE_PORT_MAX) {
+ 		dev_err(afe->dev, "AFE port index[%d] invalid!\n", index);
+@@ -1704,13 +1769,15 @@ void q6afe_cdc_dma_port_prepare(struct q6afe_port *port,
+ }
+ EXPORT_SYMBOL_GPL(q6afe_cdc_dma_port_prepare);
+ /**
+- * q6afe_port_start() - Start a afe port
+- *
+- * @port: Instance of port to start
++ * q6afe_port_start_with_probe() - Start an AFE port
++ * @port: Port to start
++ * @probe: Optional diagnostic before DEVICE_START and after its successful reply
++ * @data: Data for the diagnostic
+  *
+- * Return: Will be an negative on packet size on success.
++ * Return: 0 on success or a negative error code.
+  */
+-int q6afe_port_start(struct q6afe_port *port)
++int q6afe_port_start_with_probe(struct q6afe_port *port,
++			       int (*probe)(void *data, bool post_start), void *data)
+ {
+ 	struct afe_port_cmd_device_start *start;
+ 	struct q6afe *afe = port->afe;
+@@ -1718,10 +1785,57 @@ int q6afe_port_start(struct q6afe_port *port)
+ 	int ret, param_id = port->cfg_type;
+ 	struct apr_pkt *pkt;
+ 	int pkt_size;
++	dev_info(afe->dev,"AFE START requested port=0x%x\n",port_id);
++
++	
++	if (port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX) {
++	    const struct afe_param_id_slimbus_cfg *cfg =
++		&port->port_cfg.slim_cfg;
++
++	    dev_warn(afe->dev,
++		"Dell AFE CFG: port=0x%x token=%d param=0x%x "
++		"version=%u dev=%u rate=%u bits=%u format=%u "
++		"channels=%u map=%u,%u,%u,%u\n",
++		port_id, port->token, param_id,
++		cfg->sb_cfg_minor_version,
++		cfg->slimbus_dev_id,
++		cfg->sample_rate,
++		cfg->bit_width,
++		cfg->data_format,
++		cfg->num_channels,
++		cfg->shared_ch_mapping[0],
++		cfg->shared_ch_mapping[1],
++		cfg->shared_ch_mapping[2],
++		cfg->shared_ch_mapping[3]);
++	}
++
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp") &&
++		port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_2_RX) {
++		dev_info(afe->dev,
++			"Dell AFE: SLIM parameter size=%zu union size=%zu\n",
++			sizeof(port->port_cfg.slim_cfg),
++			sizeof(port->port_cfg));
++
++		ret = q6afe_port_set_param_v2(
++			port,
++			&port->port_cfg.slim_cfg,
++			param_id,
++			AFE_MODULE_AUDIO_DEV_INTERFACE,
++			sizeof(port->port_cfg.slim_cfg));
++	} else {
++		ret = q6afe_port_set_param_v2(
++			port,
++			&port->port_cfg,
++			param_id,
++			AFE_MODULE_AUDIO_DEV_INTERFACE,
++			sizeof(port->port_cfg));
++	}
++
++	if (port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX || port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_2_RX)
++	    dev_warn(afe->dev,
++		     "Dell AFE SET_PARAM_V2: port=0x%x ret=%d\n",
++		     port_id, ret);
+ 
+-	ret  = q6afe_port_set_param_v2(port, &port->port_cfg, param_id,
+-				       AFE_MODULE_AUDIO_DEV_INTERFACE,
+-				       sizeof(port->port_cfg));
+ 	if (ret) {
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+@@ -1738,6 +1852,14 @@ int q6afe_port_start(struct q6afe_port *port)
+ 			return ret;
+ 		}
+ 	}
++	/*
++	if (port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX) {
++	    dev_warn(afe->dev,
++		     "Dell AFE: DEVICE_START blocked for port=0x%x\n",
++		     port_id);
++	    return -EOPNOTSUPP;
++	}
++*/	
+ 
+ 	pkt_size = APR_HDR_SIZE + sizeof(*start);
+ 	void *p __free(kfree) = kzalloc(pkt_size, GFP_KERNEL);
+@@ -1758,13 +1880,37 @@ int q6afe_port_start(struct q6afe_port *port)
+ 
+ 	start->port_id = port_id;
+ 
++	if (probe) {
++		ret = probe(data, false);
++		if (ret < 0)
++			return ret;
++	}
++
++	if (port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX)
++	    dev_warn(afe->dev,
++		     "Dell: sending DEVICE_START port=0x%x\n",
++		     port_id);
++
+ 	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_START);
++	if (!ret && probe)
++		probe(data, true);
++
++	if (port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX)
++	    dev_warn(afe->dev,
++		     "Dell: DEVICE_START returned %d port=0x%x\n",
++		     ret, port_id);
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+ 
+ 	return ret;
+ }
++EXPORT_SYMBOL_GPL(q6afe_port_start_with_probe);
++
++int q6afe_port_start(struct q6afe_port *port)
++{
++	return q6afe_port_start_with_probe(port, NULL, NULL);
++}
+ EXPORT_SYMBOL_GPL(q6afe_port_start);
+ 
+ /**
+diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+index 0b8c3ec1315c..7598814b9902 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.h
++++ b/sound/soc/qcom/qdsp6/q6afe.h
+@@ -248,6 +248,8 @@ struct q6afe_port;
+ 
+ struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id);
+ int q6afe_port_start(struct q6afe_port *port);
++int q6afe_port_start_with_probe(struct q6afe_port *port,
++			       int (*probe)(void *data, bool post_start), void *data);
+ int q6afe_port_stop(struct q6afe_port *port);
+ void q6afe_port_put(struct q6afe_port *port);
+ int q6afe_get_port_id(int index);
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index e3742663c13e..50e92df04c3d 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -24,6 +24,33 @@
+ 
+ #define DRV_NAME	"q6asm-fe-dai"
+ 
++static bool dell_pcm_order_trace;
++module_param(dell_pcm_order_trace, bool, 0644);
++MODULE_PARM_DESC(dell_pcm_order_trace,
++		 "Trace Dell 3420 Q6ASM playback prefill and RUN ordering");
++
++static bool dell_wait_run_done;
++module_param(dell_wait_run_done, bool, 0644);
++MODULE_PARM_DESC(dell_wait_run_done,
++		 "Wait for DSP RUN completion before queuing Dell 3420 PCM playback");
++
++static bool dell_hold_write_v2;
++module_param(dell_hold_write_v2, bool, 0644);
++MODULE_PARM_DESC(dell_hold_write_v2,
++		 "Hold Dell 3420 PCM playback buffers while testing stream startup");
++
++static bool dell_one_write_v2;
++module_param(dell_one_write_v2, bool, 0644);
++MODULE_PARM_DESC(dell_one_write_v2,
++		 "Limit Dell 3420 PCM playback to one accepted buffer per start");
++
++static bool q6asm_dell_trace_playback(struct snd_pcm_substream *substream)
++{
++	return READ_ONCE(dell_pcm_order_trace) &&
++	       substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	       of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++}
++
+ #define PLAYBACK_MIN_NUM_PERIODS    2
+ #define PLAYBACK_MAX_NUM_PERIODS   8
+ #define PLAYBACK_MAX_PERIOD_SIZE    65536
+@@ -64,6 +91,13 @@ struct q6asm_dai_rtd {
+ 	uint64_t copied_total;
+ 	uint16_t bits_per_sample;
+ 	snd_pcm_uframes_t queue_ptr;
++	bool wait_run_done;
++	bool run_done;
++	bool first_write_logged;
++	bool hold_write_v2;
++	bool write_v2_held_logged;
++	bool one_write_v2;
++	bool write_v2_submitted;
+ 	uint16_t source; /* Encoding source bit mask */
+ 	struct audio_client *audio_client;
+ 	uint32_t next_track_stream_id;
+@@ -176,6 +210,71 @@ static const struct snd_compr_codec_caps q6asm_compr_caps = {
+ 	.descriptor[0].formats = 0,
+ };
+ 
++/*
++ * Queue the periods the application has written so far. Each period is one
++ * APR packet sent with rpmsg_trysend(), and a burst can fill the small SMD
++ * FIFO (-EAGAIN). That is not an error: stop and retry when the DSP signals
++ * CMD_RUN_DONE or DATA_WRITE_DONE. Caller must hold the PCM stream lock.
++ */
++static int q6asm_dai_queue_playback(struct q6asm_dai_rtd *prtd)
++{
++	struct snd_pcm_runtime *runtime = prtd->substream->runtime;
++	int ret;
++
++	/* All PCM playback submission paths must pass this gate. */
++	if (prtd->wait_run_done &&
++	    (!prtd->run_done || !snd_pcm_running(prtd->substream)))
++		return 0;
++
++	if (prtd->one_write_v2 && prtd->write_v2_submitted)
++		return 0;
++
++	while (prtd->state == Q6ASM_STREAM_RUNNING) {
++		snd_pcm_sframes_t avail = runtime->control->appl_ptr - prtd->queue_ptr;
++
++		if (avail < 0)
++			avail += runtime->boundary;
++		if (avail < runtime->period_size || avail > runtime->buffer_size)
++			break;
++
++		if (prtd->hold_write_v2) {
++			if (!prtd->write_v2_held_logged) {
++				pr_info("Dell Q6ASM: held WRITE_V2 stream=%u queue_ptr=%lu\n",
++					prtd->stream_id, prtd->queue_ptr);
++				prtd->write_v2_held_logged = true;
++			}
++			break;
++		}
++
++		if (prtd->wait_run_done && !prtd->first_write_logged) {
++			pr_info("Dell Q6ASM: first WRITE_V2 attempt stream=%u queue_ptr=%lu\n",
++				prtd->stream_id, prtd->queue_ptr);
++			prtd->first_write_logged = true;
++		}
++
++		ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
++					prtd->pcm_count, 0, 0, 0);
++		if (prtd->one_write_v2)
++			pr_info("Dell Q6ASM: single WRITE_V2 send stream=%u queue_ptr=%lu bytes=%u ret=%d\n",
++				prtd->stream_id, prtd->queue_ptr, prtd->pcm_count, ret);
++		if (ret == -EAGAIN)
++			break;
++		if (ret < 0)
++			return ret;
++
++		prtd->queue_ptr += runtime->period_size;
++		if (prtd->queue_ptr >= runtime->boundary)
++			prtd->queue_ptr -= runtime->boundary;
++
++		if (prtd->one_write_v2) {
++			prtd->write_v2_submitted = true;
++			break;
++		}
++	}
++
++	return 0;
++}
++
+ static void event_handler(uint32_t opcode, uint32_t token,
+ 			  void *payload, void *priv)
+ {
+@@ -184,11 +283,44 @@ static void event_handler(uint32_t opcode, uint32_t token,
+ 
+ 	switch (opcode) {
+ 	case ASM_CLIENT_EVENT_CMD_RUN_DONE:
++		if (substream &&
++		    substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++			scoped_guard(pcm_stream_lock_irqsave, substream) {
++				if (prtd->wait_run_done) {
++					/* APR basic response payload: opcode, status. */
++					const u32 *result = payload;
++
++					prtd->run_done = result && result[1] == 0;
++					if (result)
++						pr_info("Dell Q6ASM: RUN_DONE stream=%u status=%#x\n",
++							prtd->stream_id, result[1]);
++					else
++						pr_info("Dell Q6ASM: RUN_DONE stream=%u missing status\n",
++							prtd->stream_id);
++				}
++				if (substream->runtime &&
++				    snd_pcm_running(substream) &&
++				    q6asm_dai_queue_playback(prtd) < 0)
++					pr_err_ratelimited("q6asm-dai: Error queuing playback buffer\n");
++			}
++		}
+ 		break;
+ 	case ASM_CLIENT_EVENT_CMD_EOS_DONE:
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_WRITE_DONE:
+-		snd_pcm_period_elapsed(substream);
++		if (substream) {
++			scoped_guard(pcm_stream_lock_irqsave, substream) {
++				if (prtd->one_write_v2)
++					pr_info("Dell Q6ASM: single WRITE_DONE stream=%u token=%#x\n",
++						prtd->stream_id, token);
++				snd_pcm_period_elapsed_under_stream_lock(substream);
++				/* Push any periods left behind by a full SMD FIFO */
++				if (substream->runtime &&
++				    snd_pcm_running(substream) &&
++				    q6asm_dai_queue_playback(prtd) < 0)
++					pr_err_ratelimited("q6asm-dai: Error queuing playback buffer\n");
++			}
++		}
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_READ_DONE:
+ 		snd_pcm_period_elapsed(substream);
+@@ -313,20 +445,21 @@ static int q6asm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
+ {
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+-	int i, ret = 0, avail_periods;
+-
+-	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK && prtd->state == Q6ASM_STREAM_RUNNING) {
+-		avail_periods = (runtime->control->appl_ptr - prtd->queue_ptr)/runtime->period_size;
+-		for (i = 0; i < avail_periods; i++) {
+-			ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
+-					   prtd->pcm_count, 0, 0, 0);
++	int ret = 0;
+ 
+-			if (ret < 0) {
+-				dev_err(component->dev, "Error queuing playback buffer %d\n", ret);
+-				return ret;
+-			}
+-			prtd->queue_ptr += runtime->period_size;
+-		}
++	if (q6asm_dell_trace_playback(substream) &&
++	    runtime->state == SNDRV_PCM_STATE_PREPARED &&
++	    runtime->control->appl_ptr != prtd->queue_ptr)
++		dev_info(component->dev,
++			 "Dell Q6ASM: defer PREPARED ACK stream=%u appl_ptr=%lu queue_ptr=%lu\n",
++			 (unsigned int)prtd->stream_id, runtime->control->appl_ptr,
++			 prtd->queue_ptr);
++
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++			snd_pcm_running(substream)) {
++		ret = q6asm_dai_queue_playback(prtd);
++		if (ret < 0)
++			dev_err(component->dev, "Error queuing playback buffer %d\n", ret);
+ 	}
+ 
+ 	return ret;
+@@ -338,20 +471,48 @@ static int q6asm_dai_trigger(struct snd_soc_component *component,
+ 	int ret = 0;
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
++	bool trace = q6asm_dell_trace_playback(substream);
+ 
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_START:
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		prtd->wait_run_done = READ_ONCE(dell_wait_run_done) &&
++			substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++			of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++		prtd->run_done = false;
++		prtd->first_write_logged = false;
++
++		prtd->hold_write_v2 = READ_ONCE(dell_hold_write_v2) &&
++			substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++			of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++		prtd->write_v2_held_logged = false;
++		prtd->one_write_v2 = READ_ONCE(dell_one_write_v2) &&
++			substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++			of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++		prtd->write_v2_submitted = false;
++		if (prtd->wait_run_done)
++			dev_info(component->dev,
++				 "Dell Q6ASM: holding WRITE_V2 until RUN_DONE and PCM running\n");
++		if (trace)
++			dev_info(component->dev, "Dell Q6ASM: send RUN stream=%u cmd=%d\n",
++				 (unsigned int)prtd->stream_id, cmd);
+ 		ret = q6asm_run_nowait(prtd->audio_client, prtd->stream_id,
+ 				       0, 0, 0);
++		if (trace)
++			dev_info(component->dev, "Dell Q6ASM: RUN send returned %d stream=%u\n",
++				 ret, (unsigned int)prtd->stream_id);
++		if (!ret && substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++			ret = q6asm_dai_queue_playback(prtd);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_STOP:
++		prtd->run_done = false;
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+ 				       CMD_EOS);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		prtd->run_done = false;
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+ 				       CMD_PAUSE);
+ 		break;
+diff --git a/sound/soc/qcom/qdsp6/q6asm.c b/sound/soc/qcom/qdsp6/q6asm.c
+index de0bd8fd08ee..1ee32f3867fe 100644
+--- a/sound/soc/qcom/qdsp6/q6asm.c
++++ b/sound/soc/qcom/qdsp6/q6asm.c
+@@ -371,13 +371,16 @@ static int __q6asm_memory_unmap(struct audio_client *ac,
+ static void q6asm_audio_client_free_buf(struct audio_client *ac,
+ 					struct audio_port_data *port)
+ {
++	struct audio_buffer *buf;
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&ac->lock, flags);
+ 	port->num_periods = 0;
+-	spin_unlock_irqrestore(&ac->lock, flags);
+-	kfree(port->buf);
++	port->dsp_buf = 0;
++	buf = port->buf;
+ 	port->buf = NULL;
++	spin_unlock_irqrestore(&ac->lock, flags);
++	kfree(buf);
+ }
+ 
+ /**
+@@ -1415,6 +1418,10 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
+ 
+ 	spin_lock_irqsave(&ac->lock, flags);
+ 	port = &ac->port[SNDRV_PCM_STREAM_CAPTURE];
++	if (!port->buf || !port->num_periods) {
++		spin_unlock_irqrestore(&ac->lock, flags);
++		return -EINVAL;
++	}
+ 	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
+ 	ab = &port->buf[port->dsp_buf];
+ 	pkt->hdr.opcode = ASM_DATA_CMD_READ_V2;
+@@ -1426,16 +1433,16 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
+ 	read->seq_id = port->dsp_buf;
+ 	pkt->hdr.token = port->dsp_buf;
+ 
+-	port->dsp_buf++;
+-
+-	if (port->dsp_buf >= port->num_periods)
+-		port->dsp_buf = 0;
+-
+-	spin_unlock_irqrestore(&ac->lock, flags);
+ 	rc = apr_send_pkt(ac->adev, pkt);
+-	if (rc == pkt_size)
++	if (rc == pkt_size) {
+ 		rc = 0;
+-	else
++		port->dsp_buf++;
++		if (port->dsp_buf >= port->num_periods)
++			port->dsp_buf = 0;
++	}
++	spin_unlock_irqrestore(&ac->lock, flags);
++
++	if (rc)
+ 		pr_err("read op[0x%x]rc[%d]\n", pkt->hdr.opcode, rc);
+ 
+ 	return rc;
+@@ -1529,6 +1536,10 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
+ 
+ 	spin_lock_irqsave(&ac->lock, flags);
+ 	port = &ac->port[SNDRV_PCM_STREAM_PLAYBACK];
++	if (!port->buf || !port->num_periods) {
++		spin_unlock_irqrestore(&ac->lock, flags);
++		return -EINVAL;
++	}
+ 	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
+ 
+ 	ab = &port->buf[port->dsp_buf];
+@@ -1545,15 +1556,14 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
+ 
+ 	write->flags = wflags;
+ 
+-	port->dsp_buf++;
+-
+-	if (port->dsp_buf >= port->num_periods)
+-		port->dsp_buf = 0;
+-
+-	spin_unlock_irqrestore(&ac->lock, flags);
+ 	rc = apr_send_pkt(ac->adev, pkt);
+-	if (rc == pkt_size)
++	if (rc == pkt_size) {
+ 		rc = 0;
++		port->dsp_buf++;
++		if (port->dsp_buf >= port->num_periods)
++			port->dsp_buf = 0;
++	}
++	spin_unlock_irqrestore(&ac->lock, flags);
+ 
+ 	return rc;
+ }
+diff --git a/sound/soc/qcom/sdm845.c b/sound/soc/qcom/sdm845.c
+index a777b3b83775..d9bb4fe757c5 100644
+--- a/sound/soc/qcom/sdm845.c
++++ b/sound/soc/qcom/sdm845.c
+@@ -5,6 +5,7 @@
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <sound/core.h>
+ #include <sound/pcm.h>
+@@ -76,6 +77,19 @@ static int sdm845_slim_snd_hw_params(struct snd_pcm_substream *substream,
+ 			/* Ignore unsupported */
+ 			continue;
+ 		}
++		if ((cpu_dai->id == SLIMBUS_1_RX || 
++			cpu_dai->id == SLIMBUS_2_RX) &&
++			substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++			
++			dev_warn(rtd->dev,
++				"Dell SLIM: cpu=%d codec=%s rx_count=%u rx0=%u rx1=%u\n",
++				cpu_dai->id,
++				codec_dai->name,
++				rx_ch_cnt,
++				rx_ch_cnt > 0 ? rx_ch[0] : 0,
++				rx_ch_cnt > 1 ? rx_ch[1] : 0);
++
++		}
+ 
+ 		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+ 			ret = snd_soc_dai_set_channel_map(cpu_dai, 0, NULL,
+@@ -87,6 +101,12 @@ static int sdm845_slim_snd_hw_params(struct snd_pcm_substream *substream,
+ 			dev_err(rtd->dev, "failed to set cpu chan map, err:%d\n", ret);
+ 			return ret;
+ 		}
++		if ((cpu_dai->id == SLIMBUS_1_RX ||
++			cpu_dai->id == SLIMBUS_2_RX) &&
++			substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++			dev_warn(rtd->dev,
++				"Dell SLIM: CPU channel map configured successfully\n");
++		}
+ 	}
+ 
+ 	return 0;
+@@ -292,6 +312,19 @@ static int sdm845_dai_init(struct snd_soc_pcm_runtime *rtd)
+ 		/* setting up wcd multiple times for slim port is redundant */
+ 		if (pdata->slim_port_setup || !link->no_pcm)
+ 			return 0;
++		if (of_device_is_compatible(card->dev->of_node,
++					"dell,inspiron-3420-sndcard"
++					)){
++			/*
++			 * Headset stereo uses shared channels 129/130 on WCD
++			 * sink ports 18/19 (RX indices 2/3). Exchange the TX
++			 * entries to keep shared channel IDs unique on the bus.
++			 */
++			swap(rx_ch[2], tx_ch[1]);
++			swap(rx_ch[3], tx_ch[2]);
++			rx_ch[0] = 192;
++			rx_ch[1] = 193;
++		}
+ 
+ 		for_each_rtd_codec_dais(rtd, i, codec_dai) {
+ 			rval = snd_soc_dai_set_channel_map(codec_dai,
+@@ -504,17 +537,30 @@ static const struct snd_soc_ops sdm845_be_ops = {
+ };
+ 
+ static int sdm845_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+-				struct snd_pcm_hw_params *params)
++                                   struct snd_pcm_hw_params *params)
+ {
+ 	struct snd_interval *rate = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_CHANNELS);
+-	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
++	struct snd_mask *fmt = hw_param_mask(params,
++					SNDRV_PCM_HW_PARAM_FORMAT);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+ 	rate->min = rate->max = DEFAULT_SAMPLE_RATE_48K;
+ 	channels->min = channels->max = 2;
+-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++
++	snd_mask_none(fmt);
++
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp") &&
++	    cpu_dai->id == SLIMBUS_2_RX) {
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
++
++		dev_info(rtd->dev,
++			 "Dell SLIM: speaker backend forced to 24-bit\n");
++	} else {
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	}
+ 
+ 	return 0;
+ }
+diff --git a/sound/soc/soc-dai.c b/sound/soc/soc-dai.c
+index b098d1100b4b..44307487d77e 100644
+--- a/sound/soc/soc-dai.c
++++ b/sound/soc/soc-dai.c
+@@ -9,6 +9,7 @@
+ #include <sound/soc.h>
+ #include <sound/soc-dai.h>
+ #include <sound/soc-link.h>
++#include "dell-pcm-diag.h"
+ 
+ #define soc_dai_ret(dai, ret) _soc_dai_ret(dai, __func__, ret)
+ static inline int _soc_dai_ret(const struct snd_soc_dai *dai,
+@@ -767,7 +768,15 @@ int snd_soc_pcm_dai_prepare(struct snd_pcm_substream *substream)
+ 	int i, ret;
+ 
+ 	for_each_rtd_dais(rtd, i, dai) {
++		bool log = snd_soc_dell_pcm_diag_enabled(substream->stream);
++
++		if (log)
++			dev_info(dai->dev, "Dell PCM %s: DAI prepare enter dai=%s\n",
++				 rtd->dai_link->name, dai->name);
+ 		ret = snd_soc_dai_prepare(dai, substream);
++		if (log)
++			dev_info(dai->dev, "Dell PCM %s: DAI prepare exit dai=%s ret=%d\n",
++				 rtd->dai_link->name, dai->name, ret);
+ 		if (ret < 0)
+ 			return ret;
+ 	}
+@@ -796,13 +805,22 @@ int snd_soc_pcm_dai_trigger(struct snd_pcm_substream *substream,
+ 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct snd_soc_dai *dai;
+ 	int i, r, ret = 0;
++	bool log = snd_soc_dell_pcm_diag_enabled(substream->stream);
+ 
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_START:
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		for_each_rtd_dais(rtd, i, dai) {
++			if (log)
++				dev_info(dai->dev,
++					 "Dell PCM %s: DAI trigger enter dai=%s cmd=%d rollback=%d\n",
++					 rtd->dai_link->name, dai->name, cmd, rollback);
+ 			ret = soc_dai_trigger(dai, substream, cmd);
++			if (log)
++				dev_info(dai->dev,
++					 "Dell PCM %s: DAI trigger exit dai=%s cmd=%d ret=%d\n",
++					 rtd->dai_link->name, dai->name, cmd, ret);
+ 			if (ret < 0)
+ 				break;
+ 
+@@ -822,7 +840,15 @@ int snd_soc_pcm_dai_trigger(struct snd_pcm_substream *substream,
+ 			if (snd_soc_dai_mute_is_ctrled_at_trigger(dai))
+ 				snd_soc_dai_digital_mute(dai, 1, substream->stream);
+ 
++			if (log)
++				dev_info(dai->dev,
++					 "Dell PCM %s: DAI trigger enter dai=%s cmd=%d rollback=%d\n",
++					 rtd->dai_link->name, dai->name, cmd, rollback);
+ 			r = soc_dai_trigger(dai, substream, cmd);
++			if (log)
++				dev_info(dai->dev,
++					 "Dell PCM %s: DAI trigger exit dai=%s cmd=%d ret=%d\n",
++					 rtd->dai_link->name, dai->name, cmd, r);
+ 			if (r < 0)
+ 				ret = r; /* use last ret */
+ 			soc_dai_mark_pop(dai, trigger);
+diff --git a/sound/soc/soc-pcm.c b/sound/soc/soc-pcm.c
+index 3137c091bdb8..891074b85901 100644
+--- a/sound/soc/soc-pcm.c
++++ b/sound/soc/soc-pcm.c
+@@ -19,6 +19,10 @@
+ #include <linux/workqueue.h>
+ #include <linux/export.h>
+ #include <linux/debugfs.h>
++#include <linux/irqflags.h>
++#include <linux/moduleparam.h>
++#include <linux/of.h>
++#include <linux/preempt.h>
+ #include <sound/core.h>
+ #include <sound/pcm.h>
+ #include <sound/pcm_params.h>
+@@ -26,6 +30,7 @@
+ #include <sound/soc-dpcm.h>
+ #include <sound/soc-link.h>
+ #include <sound/initval.h>
++#include "dell-pcm-diag.h"
+ 
+ 
+ DEFINE_GUARD(snd_soc_card_mutex, struct snd_soc_card *,
+@@ -38,6 +43,110 @@ static inline int _soc_pcm_ret(struct snd_soc_pcm_runtime *rtd,
+ 			   "at %s() on %s\n", func, rtd->dai_link->name);
+ }
+ 
++/* Temporary diagnostics for the Dell SC8180XP playback failure. */
++static bool dell_pcm_trace;
++module_param(dell_pcm_trace, bool, 0644);
++MODULE_PARM_DESC(dell_pcm_trace, "Trace SC8180XP Dell playback startup and cleanup");
++
++enum dell_pcm_gate {
++	DELL_PCM_RUN,
++	DELL_PCM_AFTER_BE_DAIS_PREPARE,
++	DELL_PCM_AFTER_BE_PREPARE,
++	DELL_PCM_FE_START,
++	DELL_PCM_BE_START,
++	DELL_PCM_BE_START_DAIS,
++	DELL_PCM_AFTER_FE_PREPARE,
++	DELL_PCM_AFTER_FE_DAIS_PREPARE,
++	DELL_PCM_AFTER_FE_DAPM_START,
++	DELL_PCM_AFTER_FE_COMPONENT_PREPARE,
++	DELL_PCM_FE_START_NO_FE_STOP,
++	DELL_PCM_AFTER_FE_LINK_PREPARE,
++};
++
++static unsigned int dell_pcm_stop_at;
++module_param(dell_pcm_stop_at, uint, 0644);
++MODULE_PARM_DESC(dell_pcm_stop_at, "Cancel Dell playback at diagnostic stage 1-11");
++
++static unsigned int dell_pcm_prepare_hold_ms;
++module_param(dell_pcm_prepare_hold_ms, uint, 0644);
++MODULE_PARM_DESC(dell_pcm_prepare_hold_ms,
++		 "Delay cancellation at Dell prepare gates 2 and 6, up to 250 ms");
++
++bool snd_soc_dell_pcm_diag_enabled(int stream)
++{
++	return (READ_ONCE(dell_pcm_trace) || READ_ONCE(dell_pcm_stop_at)) &&
++	       stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	       of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++}
++
++static bool dell_pcm_is_rx2(struct snd_soc_pcm_runtime *rtd)
++{
++	struct snd_soc_dai *dai;
++	int i;
++
++	for_each_rtd_codec_dais(rtd, i, dai) {
++		if (!strcmp(dai->name, "wcd934x_rx2"))
++			return true;
++	}
++
++	return false;
++}
++
++#define dell_pcm_log(rtd, stream, fmt, ...) \
++	do { \
++		if (snd_soc_dell_pcm_diag_enabled(stream)) \
++			dev_info((rtd)->dev, "Dell PCM %s: " fmt, \
++				 (rtd)->dai_link->name, ##__VA_ARGS__); \
++	} while (0)
++
++static bool dell_pcm_is_multimedia1_fe(struct snd_soc_pcm_runtime *rtd)
++{
++	return !rtd->dai_link->no_pcm &&
++	       !strcmp(rtd->dai_link->name, "MultiMedia1");
++}
++
++static bool dell_pcm_cancel(struct snd_soc_pcm_runtime *rtd, int stream,
++			    enum dell_pcm_gate gate)
++{
++	if (READ_ONCE(dell_pcm_stop_at) != gate || !snd_soc_dell_pcm_diag_enabled(stream))
++		return false;
++
++	switch (gate) {
++	case DELL_PCM_AFTER_BE_DAIS_PREPARE:
++	case DELL_PCM_BE_START:
++	case DELL_PCM_BE_START_DAIS:
++		if (!rtd->dai_link->no_pcm || !dell_pcm_is_rx2(rtd))
++			return false;
++		break;
++	case DELL_PCM_AFTER_BE_PREPARE:
++	case DELL_PCM_FE_START:
++	case DELL_PCM_AFTER_FE_PREPARE:
++	case DELL_PCM_AFTER_FE_DAIS_PREPARE:
++	case DELL_PCM_AFTER_FE_DAPM_START:
++	case DELL_PCM_AFTER_FE_COMPONENT_PREPARE:
++	case DELL_PCM_FE_START_NO_FE_STOP:
++	case DELL_PCM_AFTER_FE_LINK_PREPARE:
++		if (!dell_pcm_is_multimedia1_fe(rtd))
++			return false;
++		break;
++	default:
++		return false;
++	}
++
++	dell_pcm_log(rtd, stream, "gate=%u cancelling with -ECANCELED\n", gate);
++	return true;
++}
++
++static bool dell_pcm_skip_fe_stop(struct snd_soc_pcm_runtime *rtd, int stream,
++				  int cmd)
++{
++	return cmd == SNDRV_PCM_TRIGGER_STOP &&
++	       READ_ONCE(dell_pcm_stop_at) == DELL_PCM_FE_START_NO_FE_STOP &&
++	       snd_soc_dell_pcm_diag_enabled(stream) &&
++	       dell_pcm_is_multimedia1_fe(rtd) &&
++	       rtd->dpcm[stream].state == SND_SOC_DPCM_STATE_PREPARE;
++}
++
+ /* is the current PCM operation for this FE ? */
+ #if 0
+ static int snd_soc_dpcm_can_fe_update(struct snd_soc_pcm_runtime *fe, int stream)
+@@ -1054,21 +1163,38 @@ static int __soc_pcm_prepare(struct snd_soc_pcm_runtime *rtd,
+ {
+ 	struct snd_soc_dai *dai;
+ 	int i, ret = 0;
++	int stream = substream->stream;
+ 
+ 	snd_soc_dpcm_mutex_assert_held(rtd);
+ 
++	dell_pcm_log(rtd, stream, "link prepare enter\n");
+ 	ret = snd_soc_link_prepare(substream);
++	dell_pcm_log(rtd, stream, "link prepare exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		goto out;
+ 
++	if (dell_pcm_cancel(rtd, stream, DELL_PCM_AFTER_FE_LINK_PREPARE))
++		return -ECANCELED;
++
++	dell_pcm_log(rtd, stream, "component prepare enter\n");
+ 	ret = snd_soc_pcm_component_prepare(substream);
++	dell_pcm_log(rtd, stream, "component prepare exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		goto out;
+ 
++	if (dell_pcm_cancel(rtd, stream, DELL_PCM_AFTER_FE_COMPONENT_PREPARE))
++		return -ECANCELED;
++
++	dell_pcm_log(rtd, stream, "dai prepare enter\n");
+ 	ret = snd_soc_pcm_dai_prepare(substream);
++	dell_pcm_log(rtd, stream, "dai prepare exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		goto out;
+ 
++	if (dell_pcm_cancel(rtd, stream, DELL_PCM_AFTER_BE_DAIS_PREPARE) ||
++	    dell_pcm_cancel(rtd, stream, DELL_PCM_AFTER_FE_DAIS_PREPARE))
++		return -ECANCELED;
++
+ 	/* cancel any delayed stream shutdown that is pending */
+ 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
+ 	    rtd->pop_wait) {
+@@ -1076,12 +1202,19 @@ static int __soc_pcm_prepare(struct snd_soc_pcm_runtime *rtd,
+ 		cancel_delayed_work(&rtd->delayed_work);
+ 	}
+ 
++	dell_pcm_log(rtd, stream, "DAPM START enter\n");
+ 	snd_soc_dapm_stream_event(rtd, substream->stream,
+ 			SND_SOC_DAPM_STREAM_START);
++	dell_pcm_log(rtd, stream, "DAPM START exit\n");
++	if (dell_pcm_cancel(rtd, stream, DELL_PCM_AFTER_FE_DAPM_START))
++		return -ECANCELED;
+ 
+ 	for_each_rtd_dais(rtd, i, dai) {
+-		if (!snd_soc_dai_mute_is_ctrled_at_trigger(dai))
++		if (!snd_soc_dai_mute_is_ctrled_at_trigger(dai)) {
++			dell_pcm_log(rtd, stream, "unmute enter dai=%s\n", dai->name);
+ 			snd_soc_dai_digital_mute(dai, 0, substream->stream);
++			dell_pcm_log(rtd, stream, "unmute exit dai=%s\n", dai->name);
++		}
+ 	}
+ 
+ out:
+@@ -1329,6 +1462,19 @@ static int soc_pcm_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	int ret = 0, r = 0, i;
+ 	int rollback = 0;
+ 	int start = 0, stop = 0;
++	int stream = substream->stream;
++
++	dell_pcm_log(rtd, stream, "PCM trigger enter cmd=%d nonatomic=%d atomic=%d irq_off=%d\n",
++		     cmd, substream->pcm->nonatomic, in_atomic(), irqs_disabled());
++	if (cmd == SNDRV_PCM_TRIGGER_START &&
++	    dell_pcm_cancel(rtd, stream, DELL_PCM_BE_START))
++		return -ECANCELED;
++
++	/* Gate 10 rejects START while the FE is still in PREPARE. */
++	if (dell_pcm_skip_fe_stop(rtd, stream, cmd)) {
++		dell_pcm_log(rtd, stream, "gate=10 skipping frontend STOP callbacks in PREPARE\n");
++		return 0;
++	}
+ 
+ 	/*
+ 	 * select START/STOP sequence
+@@ -1356,7 +1502,17 @@ static int soc_pcm_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		for (i = 0; i < TRIGGER_MAX; i++) {
++			if (cmd == SNDRV_PCM_TRIGGER_START &&
++			    trigger[start][i] == snd_soc_pcm_dai_trigger &&
++			    dell_pcm_cancel(rtd, stream, DELL_PCM_BE_START_DAIS)) {
++				r = -ECANCELED;
++				break;
++			}
++			dell_pcm_log(rtd, stream, "trigger enter cmd=%d callback=%ps\n",
++				     cmd, (void *)trigger[start][i]);
+ 			r = trigger[start][i](substream, cmd, 0);
++			dell_pcm_log(rtd, stream, "trigger exit cmd=%d callback=%ps ret=%d\n",
++				     cmd, (void *)trigger[start][i], r);
+ 			if (r < 0)
+ 				break;
+ 		}
+@@ -1390,7 +1546,11 @@ static int soc_pcm_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+ 		for (i = TRIGGER_MAX; i > 0; i--) {
++			dell_pcm_log(rtd, stream, "trigger enter cmd=%d rollback=%d callback=%ps\n",
++				     cmd, rollback, (void *)trigger[stop][i - 1]);
+ 			r = trigger[stop][i - 1](substream, cmd, rollback);
++			dell_pcm_log(rtd, stream, "trigger exit cmd=%d rollback=%d callback=%ps ret=%d\n",
++				     cmd, rollback, (void *)trigger[stop][i - 1], r);
+ 			if (r < 0)
+ 				ret = r;
+ 		}
+@@ -2117,15 +2277,21 @@ static int dpcm_fe_dai_shutdown(struct snd_pcm_substream *substream)
+ 	dpcm_set_fe_update_state(fe, stream, SND_SOC_DPCM_UPDATE_FE);
+ 
+ 	/* shutdown the BEs */
++	dell_pcm_log(fe, stream, "BE shutdown enter\n");
+ 	dpcm_be_dai_shutdown(fe, stream);
++	dell_pcm_log(fe, stream, "BE shutdown exit\n");
+ 
+ 	dev_dbg(fe->dev, "ASoC: close FE %s\n", fe->dai_link->name);
+ 
+ 	/* now shutdown the frontend */
++	dell_pcm_log(fe, stream, "FE close enter\n");
+ 	__soc_pcm_close(fe, substream);
++	dell_pcm_log(fe, stream, "FE close exit\n");
+ 
+ 	/* run the stream stop event */
++	dell_pcm_log(fe, stream, "DAPM STOP enter\n");
+ 	dpcm_dapm_stream_event(fe, stream, SND_SOC_DAPM_STREAM_STOP);
++	dell_pcm_log(fe, stream, "DAPM STOP exit\n");
+ 
+ 	fe->dpcm[stream].state = SND_SOC_DPCM_STATE_CLOSE;
+ 	dpcm_set_fe_update_state(fe, stream, SND_SOC_DPCM_UPDATE_NO);
+@@ -2188,7 +2354,9 @@ static int dpcm_fe_dai_hw_free(struct snd_pcm_substream *substream)
+ 
+ 	/* only hw_params backends that are either sinks or sources
+ 	 * to this frontend DAI */
++	dell_pcm_log(fe, stream, "BE hw_free enter\n");
+ 	dpcm_be_dai_hw_free(fe, stream);
++	dell_pcm_log(fe, stream, "BE hw_free exit\n");
+ 
+ 	fe->dpcm[stream].state = SND_SOC_DPCM_STATE_HW_FREE;
+ 	dpcm_set_fe_update_state(fe, stream, SND_SOC_DPCM_UPDATE_NO);
+@@ -2286,7 +2454,9 @@ static int dpcm_fe_dai_hw_params(struct snd_pcm_substream *substream,
+ 
+ 	memcpy(&fe->dpcm[stream].hw_params, params,
+ 			sizeof(struct snd_pcm_hw_params));
++	dell_pcm_log(fe, stream, "hw_params BE phase enter\n");
+ 	ret = dpcm_be_dai_hw_params(fe, stream);
++	dell_pcm_log(fe, stream, "hw_params BE phase exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		goto out;
+ 
+@@ -2295,7 +2465,9 @@ static int dpcm_fe_dai_hw_params(struct snd_pcm_substream *substream,
+ 			params_channels(params), params_format(params));
+ 
+ 	/* call hw_params on the frontend */
++	dell_pcm_log(fe, stream, "hw_params FE phase enter\n");
+ 	ret = __soc_pcm_hw_params(substream, params);
++	dell_pcm_log(fe, stream, "hw_params FE phase exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		dpcm_be_dai_hw_free(fe, stream);
+ 	else
+@@ -2323,7 +2495,12 @@ int dpcm_be_dai_trigger(struct snd_soc_pcm_runtime *fe, int stream,
+ 		be = dpcm->be;
+ 		be_substream = snd_soc_dpcm_get_substream(be, stream);
+ 
++		dell_pcm_log(be, stream, "BE trigger lock enter fe=%s cmd=%d\n",
++			     fe->dai_link->name, cmd);
+ 		snd_pcm_stream_lock_irqsave_nested(be_substream, flags);
++		dell_pcm_log(be, stream, "BE trigger lock acquired cmd=%d state=%d users=%d starts=%d\n",
++			     cmd, be->dpcm[stream].state, be->dpcm[stream].users,
++			     be->dpcm[stream].be_start);
+ 
+ 		/* is this op for this BE ? */
+ 		if (!snd_soc_dpcm_can_be_update(fe, be, stream))
+@@ -2471,6 +2648,7 @@ int dpcm_be_dai_trigger(struct snd_soc_pcm_runtime *fe, int stream,
+ 		}
+ next:
+ 		snd_pcm_stream_unlock_irqrestore(be_substream, flags);
++		dell_pcm_log(be, stream, "BE trigger unlocked cmd=%d ret=%d\n", cmd, ret);
+ 		if (ret)
+ 			break;
+ 	}
+@@ -2518,6 +2696,13 @@ static int dpcm_fe_dai_do_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	int fe_first;
+ 	enum snd_soc_dpcm_trigger trigger = fe->dai_link->trigger[stream];
+ 
++	dell_pcm_log(fe, stream, "FE trigger dispatch enter cmd=%d order=%d state=%d\n",
++		     cmd, trigger, fe->dpcm[stream].state);
++	if (cmd == SNDRV_PCM_TRIGGER_START &&
++	    (dell_pcm_cancel(fe, stream, DELL_PCM_FE_START) ||
++	     dell_pcm_cancel(fe, stream, DELL_PCM_FE_START_NO_FE_STOP)))
++		return -ECANCELED;
++
+ 	fe->dpcm[stream].runtime_update = SND_SOC_DPCM_UPDATE_FE;
+ 
+ 	switch (trigger) {
+@@ -2571,6 +2756,7 @@ static int dpcm_fe_dai_do_trigger(struct snd_pcm_substream *substream, int cmd)
+ 
+ out:
+ 	fe->dpcm[stream].runtime_update = SND_SOC_DPCM_UPDATE_NO;
++	dell_pcm_log(fe, stream, "FE trigger dispatch exit cmd=%d ret=%d\n", cmd, ret);
+ 	return ret;
+ }
+ 
+@@ -2582,7 +2768,10 @@ static int dpcm_fe_dai_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	/* if FE's runtime_update is already set, we're in race;
+ 	 * process this trigger later at exit
+ 	 */
++	dell_pcm_log(fe, stream, "FE trigger entry cmd=%d update=%d\n",
++		     cmd, fe->dpcm[stream].runtime_update);
+ 	if (fe->dpcm[stream].runtime_update != SND_SOC_DPCM_UPDATE_NO) {
++		dell_pcm_log(fe, stream, "FE trigger deferred cmd=%d\n", cmd);
+ 		fe->dpcm[stream].trigger_pending = cmd + 1;
+ 		return 0; /* delayed, assuming it's successful */
+ 	}
+@@ -2618,7 +2807,9 @@ int dpcm_be_dai_prepare(struct snd_soc_pcm_runtime *fe, int stream)
+ 		dev_dbg(be->dev, "ASoC: prepare BE %s\n",
+ 			be->dai_link->name);
+ 
++		dell_pcm_log(be, stream, "BE prepare enter fe=%s\n", fe->dai_link->name);
+ 		ret = __soc_pcm_prepare(be, be_substream);
++		dell_pcm_log(be, stream, "BE prepare exit ret=%d\n", ret);
+ 		if (ret < 0)
+ 			break;
+ 
+@@ -2638,6 +2829,7 @@ static int dpcm_fe_dai_prepare(struct snd_pcm_substream *substream)
+ {
+ 	struct snd_soc_pcm_runtime *fe = snd_soc_substream_to_rtd(substream);
+ 	int stream = substream->stream, ret = 0;
++	unsigned int hold_ms;
+ 
+ 	snd_soc_dpcm_mutex_lock(fe);
+ 
+@@ -2645,17 +2837,36 @@ static int dpcm_fe_dai_prepare(struct snd_pcm_substream *substream)
+ 
+ 	dpcm_set_fe_update_state(fe, stream, SND_SOC_DPCM_UPDATE_FE);
+ 
++	dell_pcm_log(fe, stream, "FE prepare BE phase enter\n");
+ 	ret = dpcm_be_dai_prepare(fe, stream);
++	dell_pcm_log(fe, stream, "FE prepare BE phase exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		goto out;
+ 
++	if (dell_pcm_cancel(fe, stream, DELL_PCM_AFTER_BE_PREPARE))
++		goto cancel_prepare;
++
+ 	/* call prepare on the frontend */
++	dell_pcm_log(fe, stream, "FE prepare own phase enter\n");
+ 	ret = __soc_pcm_prepare(fe, substream);
++	dell_pcm_log(fe, stream, "FE prepare own phase exit ret=%d\n", ret);
+ 	if (ret < 0)
+ 		goto out;
+ 
++	if (dell_pcm_cancel(fe, stream, DELL_PCM_AFTER_FE_PREPARE))
++		goto cancel_prepare;
++
+ 	fe->dpcm[stream].state = SND_SOC_DPCM_STATE_PREPARE;
++	goto out;
+ 
++cancel_prepare:
++	hold_ms = min(READ_ONCE(dell_pcm_prepare_hold_ms), 250U);
++	if (hold_ms) {
++		dell_pcm_log(fe, stream, "prepare cancel hold enter ms=%u\n", hold_ms);
++		msleep(hold_ms);
++		dell_pcm_log(fe, stream, "prepare cancel hold exit\n");
++	}
++	ret = -ECANCELED;
+ out:
+ 	dpcm_set_fe_update_state(fe, stream, SND_SOC_DPCM_UPDATE_NO);
+ 	snd_soc_dpcm_mutex_unlock(fe);
+@@ -2666,6 +2877,7 @@ static int dpcm_fe_dai_prepare(struct snd_pcm_substream *substream)
+ 	 * We don't want to log an error since we do not want to give userspace a way to do a
+ 	 * denial-of-service attack on the syslog / diskspace.
+ 	 */
++	dell_pcm_log(fe, stream, "FE prepare return ret=%d\n", ret);
+ 	return ret;
+ }
+ 
