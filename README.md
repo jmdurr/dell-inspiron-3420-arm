@@ -26,6 +26,9 @@ and was unable to find anything myself, so I am sticking with the 64k change for
 
 Currently this also requires the msm boot param listed below
 
+### Speakers
+Currently works using headphones backend routing. Not the solution.
+
 ### Headphones
 The dell uses a rising edge signal to time writes to the sound system. Changing this signal causes
 the drivers to sometimes move to the next cell in the ring buffer before writing to the previous
@@ -40,7 +43,7 @@ avoid using efi shutdown to enable real shutdown to work.
 
 ## Steps:
 - git apply kernel.patch to kernel source root
-- enable SM8150 Graphics Clock Driver - see kernel-local for kernel config options
+- use kernel config or adjust accordingly
 - Build kernel and setup boot config
 - Add kernel params to boot kernel line
 ```
@@ -72,7 +75,7 @@ sudo install -Dm644 /mnt/windows/Windows/System32/DriverStore/FileRepository/qcd
  - [x] power off
  - [ ] Bluetooth
  - [ ] Audio
-   - [x] Headphone jack
+   - [x] Headphone jack & audio
  - [ ] Camera
  - [ ] Microphone
  - [ ] Special keys
@@ -86,6 +89,8 @@ sudo install -Dm644 /mnt/windows/Windows/System32/DriverStore/FileRepository/qcd
  - [ ] write comprehensive setup guide
 
 ### NOTES
+There is a ton of diagnostic messaging included around audio, to be removed in the future.
+
 Before building kernel on fedora, work around some selinux issues, return them to normal post build and install
 ```
 sudo setenforce 0 
