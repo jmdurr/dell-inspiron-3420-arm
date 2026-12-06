@@ -37,11 +37,12 @@ Currently working with kernel 7.3.6
 
 ## Oddities
 
-### sound
+### Sound
 This patch also applies part of this patch 
     Message-Id: <20261126-qcom-soundwire-fixes-v2-1-07075d571c6c@gmail.com>
 and this patch in full
     https://lkml.iu.edu/2611.3/14293.html
+
 
 ### phy-qcom-qmp-pcie
 For pcie to work, this module needs to have skip_init = 1 set in pcie_init function, perhaps there is a 
@@ -89,6 +90,12 @@ sudo install -m 0644 bdwlan.e11
 sudo install -Dm644 /mnt/windows/Windows/System32/DriverStore/FileRepository/qcdx8180.inf_arm64_357b8a7f532b07c0/qcdxkmsuc8180.mbn /usr/lib/firmware/qcom/sc8180xp/dell/qcdxkmsuc8180.mbn
 ```
 
+Copy the alsa directory to /usr/share/ to enable pulseaudio startup
+```
+cp -r ./alsa /usr/share/
+mkdir -p /usr/share/alsa/ucm2/Qualcomm/Dell-3420
+ln -s /usr/share/alsa/ucm2/Qualcomm/Dell-3420/Dell-3420.conf /usr/share/alsa/ucm2/conf.d/sdm845/DellInc.-Inspiron143420-2.1.conf
+```
 ### NOTES
 There is a ton of diagnostic messaging included around audio, to be removed in the future.
 
