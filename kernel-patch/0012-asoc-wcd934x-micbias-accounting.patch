@@ -1,0 +1,67 @@
+diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -551,6 +551,8 @@ struct wcd934x_codec {
+ 	struct wcd_mbhc_config mbhc_cfg;
+ 	struct wcd_mbhc_intr intr_ids;
+ 	bool mbhc_started;
++	struct mutex mbhc_micb_lock;
++	bool mbhc_micb_enabled[WCD934X_MAX_MICBIAS];
+ 	struct mutex micb_lock;
+ 	u32 micb_ref[WCD934X_MAX_MICBIAS];
+ 	u32 pullup_ref[WCD934X_MAX_MICBIAS];
+@@ -2454,17 +2456,40 @@ static int wcd934x_mbhc_request_micbias(struct snd_soc_component *component,
+ 					int micb_num, int req)
+ {
+ 	struct wcd934x_codec *wcd = dev_get_drvdata(component->dev);
+-	int ret;
++	bool enable = req == MICB_ENABLE;
++	int micb_index, ret;
+ 
+-	if (req == MICB_ENABLE)
+-		__wcd934x_cdc_mclk_enable(wcd, true);
++	if (!enable && req != MICB_DISABLE)
++		return wcd934x_micbias_control(component, micb_num, req, false);
++
++	if (micb_num < MIC_BIAS_1 || micb_num > MIC_BIAS_4)
++		return -EINVAL;
++	micb_index = micb_num - MIC_BIAS_1;
++
++	guard(mutex)(&wcd->mbhc_micb_lock);
++
++	/* Detection cleanup and unplug may both release the same request. */
++	if (wcd->mbhc_micb_enabled[micb_index] == enable)
++		return 0;
++
++	if (enable) {
++		ret = __wcd934x_cdc_mclk_enable(wcd, true);
++		if (ret)
++			return ret;
++	}
+ 
+ 	ret = wcd934x_micbias_control(component, micb_num, req, false);
++	if (ret) {
++		if (enable)
++			__wcd934x_cdc_mclk_enable(wcd, false);
++		return ret;
++	}
+ 
+-	if (req == MICB_DISABLE)
+-		__wcd934x_cdc_mclk_enable(wcd, false);
++	wcd->mbhc_micb_enabled[micb_index] = enable;
++	if (!enable)
++		return __wcd934x_cdc_mclk_enable(wcd, false);
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ static void wcd934x_mbhc_micb_ramp_control(struct snd_soc_component *component,
+@@ -5854,6 +5879,7 @@ static int wcd934x_codec_probe(struct platform_device *pdev)
+ 	wcd->extclk = data->extclk;
+ 	wcd->sdev = to_slim_device(data->dev);
+ 	mutex_init(&wcd->sysclk_mutex);
++	mutex_init(&wcd->mbhc_micb_lock);
+ 	mutex_init(&wcd->micb_lock);
+ 	wcd->common.dev = dev->parent;
+ 	wcd->common.max_bias = 4;

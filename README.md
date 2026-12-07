@@ -4,7 +4,7 @@
 Enough support for the sc8180xp qualcomm gen2 SOC in the dell inspiron 3420 to 
 be a daily driver.
 
-Currently working with kernel 7.3.6
+Currently working with kernel 7.3.7
 
 ### Status:
  - [x] keyboard
@@ -29,9 +29,9 @@ Currently working with kernel 7.3.6
 
 ### General TODO: 
  - [x] create patch instead of full module sources
- - [ ] remove debug logging from kernel modules
+ - [x] remove debug logging from kernel modules
  - [ ] cleanup dts
- - [ ] revisit kernel changes to ensure they are still needed, especially preventing QMI suspension
+ - [x] revisit kernel changes to ensure they are still needed, especially preventing QMI suspension
  - [ ] write comprehensive setup guide
 
 
@@ -72,7 +72,8 @@ avoid using efi shutdown to enable real shutdown to work.
 
 
 ## Steps:
-- git apply kernel.patch to kernel source root
+- git apply each of the patches in order from the kernel-patches directory
+   to the linux kernel source
 - use kernel config or adjust accordingly
 - Build kernel and setup boot config
 - Add kernel params to boot kernel line

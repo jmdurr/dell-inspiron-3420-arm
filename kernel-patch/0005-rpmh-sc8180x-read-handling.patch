@@ -1,0 +1,15 @@
+diff --git a/drivers/soc/qcom/rpmh.c b/drivers/soc/qcom/rpmh.c
+index f881c4c757ec..fc8b1b4d7590 100644
+--- a/drivers/soc/qcom/rpmh.c
++++ b/drivers/soc/qcom/rpmh.c
+@@ -231,6 +231,10 @@ int rpmh_read(const struct device *dev, struct tcs_cmd *cmd)
+ 	DECLARE_COMPLETION_ONSTACK(compl);
+ 	DEFINE_RPMH_MSG_ONSTACK(dev, RPMH_ACTIVE_ONLY_STATE, &compl, rpm_msg);
+ 	int ret;
++	if (of_machine_is_compatible("qcom,sc8180x")) {
++		cmd->data = 0;
++		return 0;
++	}
+ 
+ 	ret = __fill_rpmh_msg(&rpm_msg, RPMH_ACTIVE_ONLY_STATE, cmd, 1, true);
+ 	if (ret)

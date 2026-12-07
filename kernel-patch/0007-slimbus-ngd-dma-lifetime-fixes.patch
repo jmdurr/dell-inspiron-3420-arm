@@ -1,0 +1,140 @@
+diff --git a/drivers/slimbus/messaging.c b/drivers/slimbus/messaging.c
+--- a/drivers/slimbus/messaging.c
++++ b/drivers/slimbus/messaging.c
+@@ -146,7 +146,7 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
+ 	}
+ 
+ 	ret = ctrl->xfer_msg(ctrl, txn);
+-	if (ret == -ETIMEDOUT) {
++	if (ret == -ETIMEDOUT || ret == -ENOMEM) {
+ 		slim_free_txn_tid(ctrl, txn);
+ 	} else if (!ret && need_tid && !txn->msg->comp) {
+ 		unsigned long ms = txn->rl + HZ;
+diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
+--- a/drivers/slimbus/qcom-ngd-ctrl.c
++++ b/drivers/slimbus/qcom-ngd-ctrl.c
+@@ -569,6 +569,7 @@ static int qcom_slim_ngd_tx_msg_post(struct qcom_slim_ngd_ctrl *ctrl,
+ 	struct qcom_slim_ngd_dma_desc *desc;
+ 	unsigned long flags;
+ 	int index, offset;
++	dma_cookie_t cookie;
+ 
+ 	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
+ 	offset = buf - ctrl->tx_base;
+@@ -592,8 +593,17 @@ static int qcom_slim_ngd_tx_msg_post(struct qcom_slim_ngd_ctrl *ctrl,
+ 
+ 	desc->desc->callback = qcom_slim_ngd_tx_msg_dma_cb;
+ 	desc->desc->callback_param = desc;
+-	desc->desc->cookie = dmaengine_submit(desc->desc);
++	cookie = dmaengine_submit(desc->desc);
++	if (dma_submit_error(cookie)) {
++		dev_err(ctrl->dev,
++			"NGD TX DMA submit failed: %d\n",
++			dma_submit_error(cookie));
++		spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
++		return dma_submit_error(cookie);
++	}
++
+ 	dma_async_issue_pending(ctrl->dma_tx_channel);
++
+ 	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
+ 
+ 	return 0;
+@@ -788,13 +798,13 @@ static irqreturn_t qcom_slim_ngd_interrupt(int irq, void *d)
+ 	return IRQ_HANDLED;
+ }
+ 
+ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 				  struct slim_msg_txn *txn)
+ {
+ 	struct qcom_slim_ngd_ctrl *ctrl = dev_get_drvdata(sctrl->dev);
+ 	DECLARE_COMPLETION_ONSTACK(tx_sent);
+ 	DECLARE_COMPLETION_ONSTACK(done);
+-	int ret, i;
++	int ret, i, idx;
+ 	unsigned long time_left;
+ 	u8 wbuf[SLIM_MSGQ_BUF_LEN];
+ 	u8 rbuf[SLIM_MSGQ_BUF_LEN];
+@@ -891,6 +901,7 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 		memcpy(puc, txn->msg->wbuf, txn->msg->num_bytes);
+ 
+ 	mutex_lock(&ctrl->tx_lock);
++	idx = ((void *)pbuf - ctrl->tx_base) / SLIM_MSGQ_BUF_LEN;
+ 	ret = qcom_slim_ngd_tx_msg_post(ctrl, pbuf, txn->rl);
+ 	if (ret) {
+ 		mutex_unlock(&ctrl->tx_lock);
+@@ -898,8 +909,13 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 	}
+ 
+ 	time_left = wait_for_completion_timeout(&tx_sent, HZ);
+ 	if (!time_left) {
+-		dev_err(sctrl->dev, "TX timed out:MC:0x%x,mt:0x%x", txn->mc,
++		/* Do not let a late DMA callback signal a dead stack completion. */
++		scoped_guard(spinlock_irqsave, &ctrl->tx_buf_lock) {
++			if (ctrl->txdesc[idx].comp == &tx_sent)
++				ctrl->txdesc[idx].comp = NULL;
++		}
++		dev_err(sctrl->dev, "NGD TX DMA completion timeout:MC:0x%x,mt:0x%x", txn->mc,
+ 					txn->mt);
+ 		mutex_unlock(&ctrl->tx_lock);
+ 		return -ETIMEDOUT;
+@@ -908,7 +924,7 @@ static int qcom_slim_ngd_xfer_msg(struct slim_controller *sctrl,
+ 	if (usr_msg) {
+ 		time_left = wait_for_completion_timeout(&done, HZ);
+ 		if (!time_left) {
+-			dev_err(sctrl->dev, "TX timed out:MC:0x%x,mt:0x%x",
++			dev_err(sctrl->dev, "NGD USR_MSG ACK timeout:MC:0x%x,mt:0x%x",
+ 				txn->mc, txn->mt);
+ 			mutex_unlock(&ctrl->tx_lock);
+ 			return -ETIMEDOUT;
+@@ -938,7 +954,7 @@ static int qcom_slim_ngd_xfer_msg_sync(struct slim_controller *ctrl,
+ 
+ 	time_left = wait_for_completion_timeout(&done, HZ);
+ 	if (!time_left) {
+-		dev_err(ctrl->dev, "TX timed out:MC:0x%x,mt:0x%x", txn->mc,
++		dev_err(ctrl->dev, "NGD SLIMbus reply timeout:MC:0x%x,mt:0x%x", txn->mc,
+ 				txn->mt);
+ 		ret = -ETIMEDOUT;
+ 		goto pm_put;
+@@ -1176,9 +1192,13 @@ static void qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
+ 	u32 cfg = readl_relaxed(ctrl->ngd->base);
+ 
+ 	if (ctrl->state == QCOM_SLIM_NGD_CTRL_DOWN ||
+-		ctrl->state == QCOM_SLIM_NGD_CTRL_ASLEEP)
+-		qcom_slim_ngd_init_dma(ctrl);
++	    ctrl->state == QCOM_SLIM_NGD_CTRL_ASLEEP) {
++		int ret = qcom_slim_ngd_init_dma(ctrl);
++
++		if (ret)
++			dev_err(ctrl->dev, "NGD DMA init failed: %d\n", ret);
++	}
+ 
+ 	/* By default enable message queues */
+ 	cfg |= NGD_CFG_RX_MSGQ_EN;
+ 	cfg |= NGD_CFG_TX_MSGQ_EN;
+@@ -1243,14 +1257,22 @@ static int qcom_slim_ngd_power_up(struct qcom_slim_ngd_ctrl *ctrl)
+ 
+ 	writel_relaxed(rx_msgq|SLIM_RX_MSGQ_TIMEOUT_VAL,
+ 				ngd->base + NGD_RX_MSGQ_CFG);
+ 	qcom_slim_ngd_setup(ctrl);
+ 
+ 	time_left = wait_for_completion_timeout(&ctrl->reconf, HZ);
+ 	if (!time_left) {
+-		dev_err(ctrl->dev, "capability exchange timed-out\n");
+-		return -ETIMEDOUT;
++		dev_err(ctrl->dev,
++			"NGD timeout: ver=0x%x state=%d cfg=0x%08x status=0x%08x int_en=0x%08x int_stat=0x%08x rx_cfg=0x%08x\n",
++			ctrl->ver,
++			ctrl->state,
++			readl_relaxed(ngd->base),
++			readl_relaxed(ngd->base + NGD_STATUS),
++			readl_relaxed(ngd->base + NGD_INT_EN),
++			readl_relaxed(ngd->base + NGD_INT_STAT),
++			readl_relaxed(ngd->base + NGD_RX_MSGQ_CFG));
++
++		return -ETIMEDOUT;
+ 	}
+-
+ 	return 0;
+ }
+ 

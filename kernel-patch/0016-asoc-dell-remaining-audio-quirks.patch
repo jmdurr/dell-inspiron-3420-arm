@@ -1,0 +1,360 @@
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -877,8 +877,35 @@ static bool swrm_wait_for_frame_gen_enabled(struct qcom_swrm_ctrl *ctrl)
+ 	return false;
+ }
+ 
++static bool dell_swrm_late_clk_start = true;
++module_param(dell_swrm_late_clk_start, bool, 0644);
++MODULE_PARM_DESC(dell_swrm_late_clk_start,
++		 "Repeat CLK_START after COMP enable on Dell Inspiron 3420 v1.3");
++
++static bool qcom_swrm_is_dell_v13(struct qcom_swrm_ctrl *ctrl)
++{
++	return ctrl->version == SWRM_VERSION_1_3_0 &&
++	       of_machine_is_compatible("dell,inspiron-3420-sc8180xp");
++}
++
++static void qcom_swrm_dell_log_frame(struct qcom_swrm_ctrl *ctrl,
++				    const char *stage, int write_ret)
++{
++	u32 status = 0;
++	int read_ret;
++
++	read_ret = ctrl->reg_read(ctrl, SWRM_COMP_STATUS, &status);
++	dev_dbg(ctrl->dev,
++		 "Dell SWR startup: %s write_ret=%d status_ret=%d status=%#x\n",
++		 stage, write_ret, read_ret, status);
++}
++
+ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ {
++	bool dell_v13 = qcom_swrm_is_dell_v13(ctrl);
++	bool late_start = dell_v13 && READ_ONCE(dell_swrm_late_clk_start);
++	bool frame_enabled;
++	int ret;
+ 	u32 val;
+ 
+ 	/* Clear Rows and Cols */
+@@ -912,7 +939,9 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 		ctrl->reg_write(ctrl, SWRM_V2_0_CLK_CTRL,
+ 				SWRM_V2_0_CLK_CTRL_CLK_START);
+ 	} else {
+-		ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
++		ret = ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
++		if (dell_v13)
++			qcom_swrm_dell_log_frame(ctrl, "original CLK_START", ret);
+ 	}
+ 
+ 	/* Configure number of retries of a read/write cmd */
+@@ -926,11 +955,15 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 	}
+ 
+ 	/* COMP Enable */
+-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, SWRM_COMP_CFG_ENABLE_MSK);
++	ret = ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, SWRM_COMP_CFG_ENABLE_MSK);
++	if (dell_v13)
++		qcom_swrm_dell_log_frame(ctrl, "initial COMP enable", ret);
+ 
+ 	/* Set IRQ to PULSE */
+-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
+-			SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK);
++	ret = ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
++			      SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK);
++	if (dell_v13)
++		qcom_swrm_dell_log_frame(ctrl, "COMP pulse only", ret);
+ 
+ 	ctrl->reg_write(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_CLEAR],
+ 			0xFFFFFFFF);
+@@ -942,12 +975,23 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 	}
+ 
+ 	/* Set IRQ to PULSE */
+-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
+-			SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK |
+-			SWRM_COMP_CFG_ENABLE_MSK);
++	ret = ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
++			      SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK |
++			      SWRM_COMP_CFG_ENABLE_MSK);
++	if (dell_v13)
++		qcom_swrm_dell_log_frame(ctrl, "final COMP enable", ret);
+ 
+-	swrm_wait_for_frame_gen_enabled(ctrl);
++	if (late_start) {
++		ret = ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
++		qcom_swrm_dell_log_frame(ctrl, "late CLK_START", ret);
++	}
++
++	frame_enabled = swrm_wait_for_frame_gen_enabled(ctrl);
++	if (dell_v13)
++		dev_dbg(ctrl->dev,
++			 "Dell SWR startup: frame_enabled=%d late_start=%d\n",
++			 frame_enabled, late_start);
+ 	ctrl->slave_status = 0;
+ 
+ 	return 0;
+ }
+@@ -1699,8 +1743,23 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	qcom_swrm_init(ctrl);
+-	wait_for_completion_timeout(&ctrl->enumeration,
+-				    msecs_to_jiffies(TIMEOUT_MS));
++	if (qcom_swrm_is_dell_v13(ctrl)) {
++		unsigned long remaining;
++		u32 slaves = 0, irq_status = 0;
++		int slave_ret, irq_ret;
++
++		remaining = wait_for_completion_timeout(&ctrl->enumeration,
++							msecs_to_jiffies(TIMEOUT_MS));
++		slave_ret = ctrl->reg_read(ctrl, SWRM_MCP_SLV_STATUS, &slaves);
++		irq_ret = ctrl->reg_read(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_STATUS],
++					 &irq_status);
++		dev_dbg(dev,
++			 "Dell SWR startup: enumeration_completed=%d slave_ret=%d slaves=%#x irq_ret=%d irq=%#x\n",
++			 !!remaining, slave_ret, slaves, irq_ret, irq_status);
++	} else {
++		wait_for_completion_timeout(&ctrl->enumeration,
++					    msecs_to_jiffies(TIMEOUT_MS));
++	}
+ 	ret = qcom_swrm_register_dais(ctrl);
+ 	if (ret)
+ 		goto err_master_add;
+@@ -1714,6 +1773,10 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp")) {
++		pm_runtime_forbid(dev);
++		dev_dbg(dev, "Dell SWR: runtime PM forbidden\n");
++	}
+ 
+ #ifdef CONFIG_DEBUG_FS
+ 	ctrl->debugfs = debugfs_create_dir("qualcomm-sdw", ctrl->bus.debugfs);
+diff --git a/sound/soc/codecs/wsa881x.c b/sound/soc/codecs/wsa881x.c
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -7,6 +7,7 @@
+ #include <linux/module.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
++#include <linux/of.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/soundwire/sdw.h>
+ #include <linux/soundwire/sdw_registers.h>
+@@ -1151,6 +1152,9 @@ static int wsa881x_probe(struct sdw_slave *pdev,
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
+ 
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp"))
++		pm_runtime_forbid(dev);
++
+ 	return devm_snd_soc_register_component(dev,
+ 					       &wsa881x_component_drv,
+ 					       wsa881x_dais,
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -3,12 +3,14 @@
+ // Copyright (c) 2018, Linaro Limited
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <linux/err.h>
+ #include <linux/init.h>
+ #include <linux/module.h>
+ #include <linux/device.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
++#include <linux/slimbus.h>
+ #include <sound/pcm.h>
+ #include <sound/soc.h>
+ #include <sound/pcm_params.h>
+@@ -384,12 +386,55 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+ 
+ }
+ 
++#if IS_REACHABLE(CONFIG_SLIMBUS)
++/* Retain the Dell pre-START IFC read until independently tested. */
++static int q6afe_dell_start_probe(void *data, bool post_start)
++{
++	struct snd_soc_pcm_runtime *rtd = data;
++	struct device_node *ifc_node;
++	struct snd_soc_dai *codec_dai;
++	struct slim_device *codec, *ifc;
++	struct device *parent;
++	int i, ret;
++
++	if (post_start)
++		return 0;
++
++	for_each_rtd_codec_dais(rtd, i, codec_dai) {
++		if (strcmp(codec_dai->name, "wcd934x_rx2") &&
++		    strcmp(codec_dai->name, "wcd934x_rx1"))
++			continue;
++
++		parent = codec_dai->component->dev->parent;
++		if (!parent || parent->bus != &slimbus_bus)
++			break;
++
++		ifc_node = of_parse_phandle(parent->of_node, "slim-ifc-dev", 0);
++		if (!ifc_node)
++			break;
++
++		codec = to_slim_device(parent);
++		ifc = of_slim_get_device(codec->ctrl, ifc_node);
++		of_node_put(ifc_node);
++		if (!ifc)
++			break;
++
++		ret = slim_readb(ifc, 0x800);
++		put_device(&ifc->dev);
++		return ret < 0 ? ret : 0;
++	}
++
++	dev_err(rtd->dev, "WCD AFE pre-START interface unavailable\n");
++	return -ENODEV;
++}
++#endif
++
+ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 		struct snd_soc_dai *dai)
+ {
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+ 	int rc;
+ 
+ 	if (dai_data->is_port_started[dai->id]) {
+ 		/* stop the port and restart with new port config */
+ 		rc = q6afe_port_stop(dai_data->port[dai->id]);
+@@ -397,6 +442,7 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
+ 			return rc;
+ 		}
++		dai_data->is_port_started[dai->id] = false;
+ 	}
+ 
+ 	switch (dai->id) {
+@@ -438,7 +484,16 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 		return -EINVAL;
+ 	}
+ 
+-	rc = q6afe_port_start(dai_data->port[dai->id]);
++#if IS_REACHABLE(CONFIG_SLIMBUS)
++	if ((dai->id == SLIMBUS_1_RX || dai->id == SLIMBUS_2_RX) &&
++	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	    of_machine_is_compatible("dell,inspiron-3420-sc8180xp"))
++		rc = q6afe_port_start_with_probe(dai_data->port[dai->id],
++					       q6afe_dell_start_probe,
++					       snd_soc_substream_to_rtd(substream));
++	else
++#endif
++		rc = q6afe_port_start(dai_data->port[dai->id]);
+ 	if (rc < 0) {
+ 		dev_err(dai->dev, "fail to start AFE port %x\n", dai->id);
+ 		return rc;
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -1013,6 +1013,10 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 	struct q6afe_port *port;
+ 	uint32_t *vote_res;
+ 
++	if (hdr->opcode == APR_BASIC_RSP_RESULT &&
++	    data->payload_size < sizeof(*res))
++		return 0;
++
+ 	if (!data->payload_size)
+ 		return 0;
+ 
+@@ -1704,13 +1708,15 @@ void q6afe_cdc_dma_port_prepare(struct q6afe_port *port,
+ }
+ EXPORT_SYMBOL_GPL(q6afe_cdc_dma_port_prepare);
+ /**
+- * q6afe_port_start() - Start a afe port
++ * q6afe_port_start_with_probe() - Start an AFE port
++ * @port: Port to start
++ * @probe: Optional callback before DEVICE_START and after its successful reply
++ * @data: Data for the diagnostic
+  *
+- * @port: Instance of port to start
+- *
+- * Return: Will be an negative on packet size on success.
++ * Return: 0 on success or a negative error code.
+  */
+-int q6afe_port_start(struct q6afe_port *port)
++int q6afe_port_start_with_probe(struct q6afe_port *port,
++			       int (*probe)(void *data, bool post_start), void *data)
+ {
+ 	struct afe_port_cmd_device_start *start;
+ 	struct q6afe *afe = port->afe;
+@@ -1718,10 +1724,24 @@ int q6afe_port_start(struct q6afe_port *port)
+ 	int ret, param_id = port->cfg_type;
+ 	struct apr_pkt *pkt;
+ 	int pkt_size;
+ 
+-	ret  = q6afe_port_set_param_v2(port, &port->port_cfg, param_id,
+-				       AFE_MODULE_AUDIO_DEV_INTERFACE,
+-				       sizeof(port->port_cfg));
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp") &&
++		port_id == AFE_PORT_ID_SLIMBUS_MULTI_CHAN_2_RX) {
++		ret = q6afe_port_set_param_v2(
++			port,
++			&port->port_cfg.slim_cfg,
++			param_id,
++			AFE_MODULE_AUDIO_DEV_INTERFACE,
++			sizeof(port->port_cfg.slim_cfg));
++	} else {
++		ret = q6afe_port_set_param_v2(
++			port,
++			&port->port_cfg,
++			param_id,
++			AFE_MODULE_AUDIO_DEV_INTERFACE,
++			sizeof(port->port_cfg));
++	}
++
+ 	if (ret) {
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+@@ -1758,13 +1778,28 @@ int q6afe_port_start(struct q6afe_port *port)
+ 
+ 	start->port_id = port_id;
+ 
++	if (probe) {
++		ret = probe(data, false);
++		if (ret < 0)
++			return ret;
++	}
++
+ 	ret = afe_apr_send_pkt(afe, pkt, port, AFE_PORT_CMD_DEVICE_START);
++	if (!ret && probe)
++		probe(data, true);
++
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+ 
+ 	return ret;
++}
++EXPORT_SYMBOL_GPL(q6afe_port_start_with_probe);
++
++int q6afe_port_start(struct q6afe_port *port)
++{
++	return q6afe_port_start_with_probe(port, NULL, NULL);
+ }
+ EXPORT_SYMBOL_GPL(q6afe_port_start);
+ 
+ /**
+diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+index 0b8c3ec1315c..7598814b9902 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.h
++++ b/sound/soc/qcom/qdsp6/q6afe.h
+@@ -248,6 +248,8 @@ struct q6afe_port;
+ 
+ struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id);
+ int q6afe_port_start(struct q6afe_port *port);
++int q6afe_port_start_with_probe(struct q6afe_port *port,
++			       int (*probe)(void *data, bool post_start), void *data);
+ int q6afe_port_stop(struct q6afe_port *port);
+ void q6afe_port_put(struct q6afe_port *port);
+ int q6afe_get_port_id(int index);

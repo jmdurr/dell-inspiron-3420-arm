@@ -1,0 +1,60 @@
+diff --git a/sound/soc/qcom/sdm845.c b/sound/soc/qcom/sdm845.c
+--- a/sound/soc/qcom/sdm845.c
++++ b/sound/soc/qcom/sdm845.c
+@@ -5,6 +5,7 @@
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <sound/core.h>
+ #include <sound/pcm.h>
+@@ -292,6 +293,18 @@ static int sdm845_dai_init(struct snd_soc_pcm_runtime *rtd)
+ 		/* setting up wcd multiple times for slim port is redundant */
+ 		if (pdata->slim_port_setup || !link->no_pcm)
+ 			return 0;
++		if (of_device_is_compatible(card->dev->of_node,
++					    "dell,inspiron-3420-sndcard")) {
++			/*
++			 * Headset stereo uses shared channels 129/130 on WCD
++			 * sink ports 18/19 (RX indices 2/3). Exchange the TX
++			 * entries to keep shared channel IDs unique on the bus.
++			 */
++			swap(rx_ch[2], tx_ch[1]);
++			swap(rx_ch[3], tx_ch[2]);
++			rx_ch[0] = 192;
++			rx_ch[1] = 193;
++		}
+ 
+ 		for_each_rtd_codec_dais(rtd, i, codec_dai) {
+ 			rval = snd_soc_dai_set_channel_map(codec_dai,
+@@ -504,17 +517,26 @@ static const struct snd_soc_ops sdm845_be_ops = {
+ };
+ 
+ static int sdm845_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+-				struct snd_pcm_hw_params *params)
++				struct snd_pcm_hw_params *params)
+ {
+ 	struct snd_interval *rate = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_CHANNELS);
+-	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
++	struct snd_mask *fmt = hw_param_mask(params,
++					SNDRV_PCM_HW_PARAM_FORMAT);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+ 	rate->min = rate->max = DEFAULT_SAMPLE_RATE_48K;
+ 	channels->min = channels->max = 2;
+-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++
++	snd_mask_none(fmt);
++
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp") &&
++	    cpu_dai->id == SLIMBUS_2_RX)
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
++	else
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
+ 
+ 	return 0;
+ }

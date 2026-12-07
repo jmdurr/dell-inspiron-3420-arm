@@ -1,0 +1,101 @@
+diff --git a/drivers/slimbus/stream.c b/drivers/slimbus/stream.c
+index b4e70a7edd1c..39e8d9d472c0 100644
+--- a/drivers/slimbus/stream.c
++++ b/drivers/slimbus/stream.c
+@@ -206,13 +206,20 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
+ {
+ 	struct slim_controller *ctrl = rt->dev->ctrl;
+ 	struct slim_port *port;
+-	int num_ports, i, port_id, prrate;
++	int num_ports, i, port_id, prrate, ret;
+ 
+ 	if (rt->ports) {
+ 		dev_err(&rt->dev->dev, "Stream already Prepared\n");
+ 		return -EINVAL;
+ 	}
+ 
++	prrate = slim_get_prate_code(cfg->rate);
++	if (prrate < 0) {
++		dev_err(&rt->dev->dev, "Cannot get presence rate for rate %d Hz\n",
++			cfg->rate);
++		return prrate;
++	}
++
+ 	num_ports = hweight32(cfg->port_mask);
+ 	rt->ports = kzalloc_objs(*port, num_ports);
+ 	if (!rt->ports)
+@@ -223,13 +230,6 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
+ 	rt->bps = cfg->bps;
+ 	rt->direction = cfg->direction;
+ 
+-	prrate = slim_get_prate_code(cfg->rate);
+-	if (prrate < 0) {
+-		dev_err(&rt->dev->dev, "Cannot get presence rate for rate %d Hz\n",
+-			cfg->rate);
+-		return prrate;
+-	}
+-
+ 	if (cfg->rate % ctrl->a_framer->superfreq) {
+ 		/*
+ 		 * data rate not exactly multiple of super frame,
+@@ -261,11 +261,27 @@ int slim_stream_prepare(struct slim_stream_runtime *rt,
+ 		else
+ 			port->direction = SLIM_PORT_SOURCE;
+ 
+-		slim_connect_port_channel(rt, port);
++		ret = slim_connect_port_channel(rt, port);
++		if (ret) {
++			dev_err(&rt->dev->dev, "connect port %u channel %u failed: %d\n",
++				port->id, port->ch.id, ret);
++			goto undo_connections;
++		}
+ 		i++;
+ 	}
+ 
+ 	return 0;
++
++undo_connections:
++	while (i > 0) {
++		port = &rt->ports[--i];
++		if (slim_disconnect_port(rt, port))
++			dev_warn(&rt->dev->dev, "failed to disconnect port %u\n", port->id);
++	}
++	kfree(rt->ports);
++	rt->ports = NULL;
++	rt->num_ports = 0;
++	return ret;
+ }
+ EXPORT_SYMBOL_GPL(slim_stream_prepare);
+ 
+diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -1870,19 +1870,25 @@ static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
+ 	struct wcd_slim_codec_dai_data *dai_data;
+ 	struct wcd934x_codec *wcd;
+ 	struct slim_stream_config *cfg;
++	int ret;
+ 
+ 	wcd = snd_soc_component_get_drvdata(dai->component);
+ 
+ 	dai_data = &wcd->dai[dai->id];
+ 
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_START:
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		cfg = &dai_data->sconfig;
+-		slim_stream_prepare(dai_data->sruntime, cfg);
+-		slim_stream_enable(dai_data->sruntime);
+-		break;
++		ret = slim_stream_prepare(dai_data->sruntime, cfg);
++		if (ret)
++			return ret;
++
++		ret = slim_stream_enable(dai_data->sruntime);
++		if (ret)
++			slim_stream_unprepare(dai_data->sruntime);
++		return ret;
+ 	case SNDRV_PCM_TRIGGER_STOP:
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:

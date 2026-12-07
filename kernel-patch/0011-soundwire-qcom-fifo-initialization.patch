@@ -1,0 +1,55 @@
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -942,18 +942,12 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 	}
+ 
+ 	/* Set IRQ to PULSE */
+ 	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
+ 			SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK |
+ 			SWRM_COMP_CFG_ENABLE_MSK);
+ 
+ 	swrm_wait_for_frame_gen_enabled(ctrl);
+ 	ctrl->slave_status = 0;
+-	ctrl->reg_read(ctrl, SWRM_COMP_PARAMS, &val);
+-
+-	if (ctrl->version >= SWRM_VERSION_3_1_0)
+-		ctrl->wr_fifo_depth = FIELD_GET(SWRM_V3_COMP_PARAMS_WR_FIFO_DEPTH, val);
+-	else
+-		ctrl->wr_fifo_depth = FIELD_GET(SWRM_COMP_PARAMS_WR_FIFO_DEPTH, val);
+ 
+ 	return 0;
+ }
+@@ -1642,7 +1636,31 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	prop->default_col = data->default_cols;
+ 	prop->default_row = data->default_rows;
+ 
+-	ctrl->reg_read(ctrl, SWRM_COMP_HW_VERSION, &ctrl->version);
++	ret = ctrl->reg_read(ctrl, SWRM_COMP_HW_VERSION, &ctrl->version);
++	if (ret != SDW_CMD_OK) {
++		dev_err(dev, "Failed to read SoundWire hardware version\n");
++		ret = -EIO;
++		goto err_clk;
++	}
++
++	ret = ctrl->reg_read(ctrl, SWRM_COMP_PARAMS, &val);
++	if (ret != SDW_CMD_OK) {
++		ret = -EIO;
++		goto err_clk;
++	}
++	if (ctrl->version >= SWRM_VERSION_3_1_0)
++		ctrl->wr_fifo_depth = FIELD_GET(SWRM_V3_COMP_PARAMS_WR_FIFO_DEPTH, val);
++	else
++		ctrl->wr_fifo_depth = FIELD_GET(SWRM_COMP_PARAMS_WR_FIFO_DEPTH, val);
++
++	dev_dbg(dev,"SWR hardware version=%#x COMP_PARAMS=%#x write FIFO depth=%u\n",
++		      ctrl->version, val, ctrl->wr_fifo_depth);
++
++	if (!ctrl->wr_fifo_depth) {
++		dev_err(dev, "Invalid write FIFO depth in SWRM_COMP_PARAMS: %#x\n", val);
++		ret = -EINVAL;
++		goto err_clk;
++	}
+ 
+ 	ret = devm_request_threaded_irq(dev, ctrl->irq, NULL,
+ 					qcom_swrm_irq_handler,

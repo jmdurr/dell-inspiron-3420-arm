@@ -1,0 +1,955 @@
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 1c86e7e98f55..37d665c3a2cf 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -289,6 +289,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sc7280-idp2.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sc7280-crd-r3.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sc8180x-lenovo-flex-5g.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sc8180x-primus.dtb
++dtb-$(CONFIG_ARCH_QCOM) += sc8180xp-dell-inspiron-3420.dtb
+ sc8280xp-crd-el2-dtbs	:= sc8280xp-crd.dtb sc8280xp-el2.dtbo
+ dtb-$(CONFIG_ARCH_QCOM)	+= sc8280xp-crd.dtb sc8280xp-crd-el2.dtb
+ sc8280xp-huawei-gaokun3-el2-dtbs	:= sc8280xp-huawei-gaokun3.dtb sc8280xp-el2.dtbo
+diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-audio-experimental.dtsi b/arch/arm64/boot/dts/qcom/sc8180xp-dell-audio-experimental.dtsi
+new file mode 100644
+index 000000000000..b17cf8664f2d
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-audio-experimental.dtsi
+@@ -0,0 +1,108 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++/*
++ * Dell Inspiron 3420 SC8180XP audio transport experiment (Linux 7.3.4)
++ *
++ * Keep the board's existing &remoteproc_adsp APR tree and sound FE test.
++ * Do not copy the Surface Pro X codec reset GPIOs or speaker supply votes.
++ *
++ * Evidence:
++ *   Dell ACPI SLM1 MMIO 0x171c0000; GSIV 195 -> GIC SPI 163.
++ *   Dell ACPI SLM2 MMIO 0x17240000; GSIV 323 -> GIC SPI 291.
++ *   SC8180X/SDM845 reference slimbam 0x17184000, SPI 164.
++ *
++ * Assumptions requiring Dell IORT / driver validation:
++ *   SLM1 IOMMU SID 0x1b21, BAM SID 0x1b46 (assignment provisional).
++ *   BAM v1.7.4, 23 channels, 4 EEs, EE1, channels 3 and 4.
++ *   SLM1 register size 0x2c000; primary NGD instance 1.
++ *
++ * SLM2 is intentionally disabled: no independently verified BAM instance,
++ * dma channels or stream ID. The MMIO/IRQ are present for future work.
++ */
++
++&soc {
++    dell_slimbam: dma-controller@17184000 {
++        compatible = "qcom,bam-v1.7.4", "qcom,bam-v1.7.0";
++        reg = <0x0 0x17184000 0x0 0x32000>;
++        interrupts = <GIC_SPI 164 IRQ_TYPE_EDGE_RISING>;
++        qcom,controlled-remotely;
++        num-channels = <23>;
++        qcom,ee = <1>;
++        qcom,num-ees = <4>;
++        #dma-cells = <1>;
++        iommus = <&apps_smmu 0x1b46 0x0>; /* PROVISIONAL SID */
++        status = "okay";
++    };
++
++    dell_slimbus1: slim-ngd@171c0000 {
++        compatible = "qcom,slim-ngd-v2.1.0";
++        reg = <0x0 0x171c0000 0x0 0x2c000>;
++        interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>;
++        dmas = <&dell_slimbam 3>, <&dell_slimbam 4>;
++        dma-names = "rx", "tx";
++        iommus = <&apps_smmu 0x1b21 0x0>; /* PROVISIONAL SID */
++        #address-cells = <1>;
++        #size-cells = <0>;
++        status = "okay";
++
++        dell_slimbus1_ngd: slim@1 {
++            reg = <1>;
++	    #address-cells=<2>;
++	    #size-cells=<0>;
++
++	    wcd9340_ifd: ifd@0,0 {
++		compatible = "slim217,250";
++		reg = <0 0>;
++		status = "okay";
++	    };
++
++	    wcd9340: codec@1,0 {
++		compatible = "slim217,250";
++		reg = <1 0>;
++		slim-ifc-dev = <&wcd9340_ifd>;
++
++		#sound-dai-cells = <1>;
++
++		reset-gpios = <&tlmm 143 GPIO_ACTIVE_HIGH>;
++
++		clocks = <&rpmhcc RPMH_LN_BB_CLK2>;
++		clock-names = "extclk";
++
++		#clock-cells = <0>;
++		clock-frequency = <9600000>;
++		clock-output-names = "mclk";
++
++		interrupt-controller;
++		#interrupt-cells = <1>;
++
++		qcom,micbias1-microvolt = <1800000>;
++		qcom,micbias2-microvolt = <1800000>;
++		qcom,micbias3-microvolt = <1800000>;
++		qcom,micbias4-microvolt = <1800000>;
++
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		vdd-buck-supply = <&vreg_l14e_1p8>;
++		vdd-buck-sido-supply = <&vreg_l14e_1p8>;
++		vdd-tx-supply = <&vreg_l14e_1p8>;
++		vdd-rx-supply = <&vreg_l14e_1p8>;
++		vdd-io-supply = <&vreg_l14e_1p8>;
++
++		status = "okay";
++	    };
++        };
++    };
++
++    dell_slimbus2: slim-ngd@17240000 {
++        compatible = "qcom,slim-ngd-v2.1.0"; /* PROVISIONAL */
++        reg = <0x0 0x17240000 0x0 0x2c000>; /* size unverified */
++        interrupts = <GIC_SPI 291 IRQ_TYPE_LEVEL_HIGH>;
++        #address-cells = <1>;
++        #size-cells = <0>;
++        /* Missing DMA and IOMMU properties: deliberately disabled. */
++        status = "disabled";
++    };
++
++
++
++};
+diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+new file mode 100644
+index 000000000000..69c404972ae3
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+@@ -0,0 +1,823 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * SC8180X laptop ("QCOMM SDM8180" DSDT) - memory map, lid switch (LID0),
++ * touchpad (TCPD) and keyboard (ECSH).
++ *
++ * Sources:
++ *   - GRUB `lsmmap` photo (UEFI memory map)  -> memory@80000000, reserved-memory
++ *   - dsdt.dsl                               -> LID0 / TCPD / ECSH / I2C8
++ *
++ * Built on top of mainline arch/arm64/boot/dts/qcom/sc8180x.dtsi.
++ */
++
++/dts-v1/;
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/gpio-keys.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
++#include <dt-bindings/spmi/spmi.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/sound/qcom,q6afe.h>
++#include <dt-bindings/soc/qcom,apr.h>
++
++#include "sc8180x.dtsi"
++
++#include "sc8180xp-dell-audio-experimental.dtsi"
++&remoteproc_adsp {
++    glink-edge {
++        apr {
++            compatible = "qcom,apr-v2";
++            qcom,glink-channels = "apr_audio_svc";
++            qcom,domain = <APR_DOMAIN_ADSP>;
++            qcom,intents = <512 20>;
++
++            #address-cells = <1>;
++            #size-cells = <0>;
++
++            service@3 {
++                compatible = "qcom,q6core";
++                reg = <APR_SVC_ADSP_CORE>;
++                qcom,protection-domain =
++                    "avs/audio",
++                    "msm/adsp/audio_pd";
++            };
++
++            /* QDSP6 audio services (APR). These are DSP-side endpoints,
++             * not physical codec or SLIMbus nodes.
++             */
++            q6afe: service@4 {
++                compatible = "qcom,q6afe";
++                reg = <APR_SVC_AFE>;
++                qcom,protection-domain =
++                    "avs/audio", "msm/adsp/audio_pd";
++
++                q6afedai: dais {
++                    compatible = "qcom,q6afe-dais";
++                    #address-cells = <1>;
++                    #size-cells = <0>;
++                    #sound-dai-cells = <1>;
++                    /* Back-end DAIs to be chosen after checking
++                     * Dell ACPI codec/SLIMbus routing.
++                     */
++                };
++
++                q6afecc: clock-controller {
++                    compatible = "qcom,q6afe-clocks";
++                    #clock-cells = <2>;
++                };
++            };
++
++            q6asm: service@7 {
++                compatible = "qcom,q6asm";
++                reg = <APR_SVC_ASM>;
++                qcom,protection-domain =
++                    "avs/audio", "msm/adsp/audio_pd";
++
++                q6asmdai: dais {
++                    compatible = "qcom,q6asm-dais";
++                    #address-cells = <1>;
++                    #size-cells = <0>;
++                    #sound-dai-cells = <1>;
++                    iommus = <&apps_smmu 0x1b21 0x0>;
++                    /* These IDs denote logical multimedia sessions,
++                     * not SLIMbus controllers or physical outputs.
++                     */
++                    dai@0 { reg = <0>; };
++                    dai@1 { reg = <1>; };
++                    dai@2 { reg = <2>; };
++                };
++            };
++
++            q6adm: service@8 {
++                compatible = "qcom,q6adm";
++                reg = <APR_SVC_ADM>;
++                qcom,protection-domain =
++                    "avs/audio", "msm/adsp/audio_pd";
++
++                q6routing: routing {
++                    compatible = "qcom,q6adm-routing";
++                    #sound-dai-cells = <0>;
++                };
++            };
++        };
++    };
++};
++
++
++/*
++ * EFI map: RAM at 0x80000000-0x27ba00000.  Mainline reservations at
++ * 0x9d400000 and 0x9f800000 are KEPT even though UEFI reports them as
++ * available: they are likely firmware/secure memory (safer to leave reserved).
++ */
++
++/ {
++	model = "Dell Inspiron 3420 - SC8180xp";
++	compatible = "dell,inspiron-3420-sc8180xp","qcom,sc8180x";
++
++
++	/* Phase 2 audio diagnostic: DSP frontend card only.
++	 * No physical codec, SLIMbus backend, amplifiers, or audio routes yet.
++	 * PCM device enumeration does NOT imply sound output.
++	 */
++	sound {
++		compatible = "dell,inspiron-3420-sndcard", "qcom,sdm845-sndcard";
++		model = "Dell-SC8180XP-FE-Test";
++
++		audio-routing=
++			"RX_BIAS", "MCLK",
++			"MM_DL1","MultiMedia1 Playback",
++			"SpkrLeft IN", "SPK1 OUT",
++			"SpkrRight IN", "SPK2 OUT";
++
++		mm1-dai-link {
++			link-name = "MultiMedia1";
++			cpu {
++				sound-dai = <&q6asmdai 0>;
++			};
++		};
++
++		mm2-dai-link {
++			link-name = "MultiMedia2";
++			cpu {
++				sound-dai = <&q6asmdai 1>;
++			};
++		};
++
++		mm3-dai-link {
++			link-name = "MultiMedia3";
++			cpu {
++				sound-dai = <&q6asmdai 2>;
++			};
++		};
++		slimcap-dai-link {
++		    link-name = "SLIM Capture";
++
++		    cpu {
++			sound-dai = <&q6afedai SLIMBUS_0_TX>;
++		    };
++
++		    platform {
++			sound-dai = <&q6routing>;
++		    };
++
++		    codec {
++			sound-dai = <&wcd9340 1>;
++		    };
++		};
++
++		slim-wcd-dai-link {
++		    link-name = "SLIM WCD Playback";
++
++		    cpu {
++			sound-dai = <&q6afedai SLIMBUS_1_RX>;
++		    };
++
++		    platform {
++			sound-dai = <&q6routing>;
++		    };
++
++		    codec {
++			sound-dai = <&wcd9340 2>;
++		    };
++		};
++
++		slim-spkr-dai-link {
++			link-name = "SLIM Speaker Playback";
++
++			cpu {
++				sound-dai = <&q6afedai SLIMBUS_2_RX>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&left_spkr>,
++					    <&right_spkr>,
++					    <&swm 0>,
++					    <&wcd9340 0>;
++			};
++		};
++	    };
++
++
++	/* EFI: 0x80000000 + 0x1fba00000 = 0x27ba00000 (~7.9 GiB usable) */
++	memory@80000000 {
++		device_type = "memory";
++		reg = <0x0 0x80000000 0x1 0xfba00000>;
++	};
++
++	reserved-memory {
++		/* EFI "reserved RAM" 0x80600000 len 0x2400000 */
++		reserved@80600000 {
++			reg = <0x0 0x80600000 0x0 0x2400000>;
++			no-map;
++		};
++
++		/* EFI "reserved RAM" 0x85ff0000 len 0x10000 */
++		reserved@85ff0000 {
++			reg = <0x0 0x85ff0000 0x0 0x10000>;
++			no-map;
++		};
++
++		/*
++		 * EFI "reserved RAM" 0x8b700000 len 0xf400000 (to 0x9ab00000).
++		 * UEFI only shows the whole span; the split into remoteproc
++		 * regions is borrowed from sc8180x-lenovo-flex-5g.dts.
++		 */
++		wlan_mem: wlan-region@8bc00000 {
++			reg = <0x0 0x8bc00000 0x0 0x180000>;
++			no-map;
++		};
++
++		mpss_mem: mpss-region@8d800000 {
++			reg = <0x0 0x8d800000 0x0 0x3000000>;
++			no-map;
++		};
++
++		adsp_mem: adsp-region@90800000 {
++			reg = <0x0 0x90800000 0x0 0x1c00000>;
++			no-map;
++		};
++
++		cdsp_mem: cdsp-region@98900000 {
++			reg = <0x0 0x98900000 0x0 0x1400000>;
++			no-map;
++		};
++
++		/*
++		 * UEFI runtime/ACPI span, contiguous in the map:
++		 *   0xffa76000 +0x190000  firmware code
++		 *   0xffc06000 +0x2bc000  reserved
++		 *   0xffec2000 +0x10000   reserved
++		 *   0xffed2000 +0x50000   ACPI NVS
++		 *   0xfff22000 +0xdc000   ACPI reclaimable
++		 * Only needed for a DT-only boot; harmless under EFI.
++		 */
++		reserved@ffa76000 {
++			reg = <0x0 0xffa76000 0x0 0x588000>;
++			no-map;
++		};
++	};
++
++	vph_pwr: regulator-vph-pwr {
++		compatible = "regulator-fixed";
++		regulator-name = "vph_pwr";
++		regulator-min-microvolt = <3700000>;
++		regulator-max-microvolt = <3700000>;
++		regulator-always-on;
++	};
++
++
++	/* Experimental: confirm Dell wiring before enabling this rail. */
++	vreg_spkr_bat: regulator-speaker-bat {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_speaker_bat";
++		gpio = <&wcdgpio 4 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++		regulator-always-on;
++		vin-supply = <&vph_pwr>;
++	};
++
++	/* \_SB.LID0 (PNP0C0D); state read from GpioIo pin 0x79 (\_SB.GIO0.LIDR) */
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&hall_int_active_state>;
++		pinctrl-names = "default";
++
++		lid-switch {
++			label = "lid";
++			gpios = <&tlmm 121 GPIO_ACTIVE_LOW>;	/* high = open */
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_LID>;
++			wakeup-source;				/* AEI event is wake-capable */
++			wakeup-event-action = <EV_ACT_DEASSERTED>;
++		};
++	};
++};
++&cpu4_opp_table {
++    opp-3072000000 {
++	opp-hz = /bits/ 64 <3072000000>;
++	opp-peak-kBps = <8368000 51609600>;
++    };
++
++    opp-3148800000 {
++	opp-hz = /bits/ 64 <3148800000>;
++	opp-peak-kBps = <8368000 51609600>;
++    };
++};
++
++
++&qupv3_id_0 {
++	status = "okay";
++};
++
++/* ACPI \_SB.I2C8 (UID 8): MMIO 0x89c000, GSIV 640 (SPI 608) == mainline i2c7 */
++&i2c7 {
++	clock-frequency = <400000>;	/* I2cSerialBus ConnectionSpeed 0x61a80 */
++
++	pinctrl-0 = <&i2c7_active>;
++	pinctrl-names = "default";
++
++	status = "okay";
++
++	/* \_SB.I2C8.ECSH: HID "ENES6243", I2C addr 0x05 */
++	keyboard@5 {
++		compatible = "hid-over-i2c";
++		reg = <0x5>;
++		hid-descr-addr = <0x20>;		/* _DSM function 1 */
++
++		/* GpioInt pin 0xb1, level, active-low, wake-capable */
++		interrupts-extended = <&tlmm 177 IRQ_TYPE_LEVEL_LOW>;
++		wakeup-source;
++
++		pinctrl-0 = <&kb_int_default>;
++		pinctrl-names = "default";
++	};
++
++	/* \_SB.I2C8.TCPD: HID 27C60002 (TPVF=1) or 06CB0002 (TPVF=2), addr 0x2c */
++	touchpad@2c {
++		compatible = "hid-over-i2c";
++		reg = <0x2c>;
++		hid-descr-addr = <0x20>;		/* _DSM function 1 */
++
++		/*
++		 * FIXME: DSDT GpioInt pin is 0x280 (640), outside the TLMM range
++		 * (0-189).  GPIO 24 is the upstream Lenovo Flex 5G value, not
++		 * taken from this DSDT - verify on hardware.
++		 */
++		interrupts-extended = <&tlmm 24 IRQ_TYPE_LEVEL_LOW>;
++		wakeup-source;
++
++		pinctrl-0 = <&tp_int_default>;
++		pinctrl-names = "default";
++	};
++};
++
++&tlmm {
++	gpio-reserved-ranges = <0 4>, <47 4>, <126 4>;
++
++	hall_int_active_state: hall-int-active-state {
++		pins = "gpio121";
++		function = "gpio";
++		bias-disable;			/* GpioIo PullNone */
++	};
++
++	/* pinmux is not in the DSDT (firmware sets it); values from upstream */
++	i2c7_active: i2c7-active-state {
++		pins = "gpio98", "gpio99";
++		function = "qup7";
++		bias-pull-up;
++		drive-strength = <2>;
++	};
++
++	kb_int_default: kb-int-default-state {
++		pins = "gpio177";
++		function = "gpio";
++		bias-disable;			/* PullDefault in DSDT */
++		drive-strength = <2>;
++	};
++
++	tp_int_default: tp-int-default-state {
++		pins = "gpio24";
++		function = "gpio";
++		bias-pull-up;			/* GpioInt PullUp */
++		drive-strength = <2>;
++	};
++	pcie0_default_state: pcie0-default-state {
++		perst-n-pins {
++			pins = "gpio35";
++			function = "gpio";
++			drive-strength= <2>;
++			output-low;
++			bias-pull-down;
++		};
++		clkreq-n-pins {
++			pins = "gpio36";
++			function = "pci_e0";
++			drive-strength = <2>;
++			bias-pull-up;
++		};
++		wake-n-pins {
++			pins = "gpio37";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-pull-up;
++		};
++	};
++	wcd9340_irq_default: wcd9340-irq-default-state {
++		pins="gpio123";
++		function = "gpio";
++		input-enable;
++		bias-pull-down;
++		drive-strength = <2>;
++	};
++};
++
++/*
++ * RPMh regulators needed by the USB PHYs.  Not in the DSDT (Windows manages
++ * them through PEP0); values taken from sc8180x-lenovo-flex-5g.dts.
++ */
++&apps_rsc {
++	regulators-0 {
++		compatible = "qcom,pmc8180-rpmh-regulators";
++		qcom,pmic-id = "a";
++
++		vdd-s5-supply = <&vph_pwr>;
++		vdd-l7-l12-l14-l15-supply = <&vreg_s5a_2p0>;
++
++		vreg_s5a_2p0: smps5 {
++			regulator-min-microvolt = <2040000>;
++			regulator-max-microvolt = <2100000>;
++		};
++
++		vreg_l12a_1p8: ldo12 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++	};
++
++	regulators-1 {
++		compatible = "qcom,pmc8180c-rpmh-regulators";
++		qcom,pmic-id = "c";
++
++		vdd-s6-supply = <&vph_pwr>;
++		vdd-l2-l3-supply = <&vreg_s6c_1p35>;
++		vdd-bob-supply = <&vph_pwr>;
++
++		vreg_s6c_1p35: smps6 {
++			//regulator-min-microvolt = <1350000>;
++			//regulator-max-microvolt = <1372000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l3c_1p2: ldo3 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-allow-set-load;
++			regulator-always-on;
++		};
++
++		vreg_bob: bob {
++			regulator-min-microvolt = <3296000>;
++			regulator-max-microvolt = <3350000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++	};
++
++    regulators-2 {
++        compatible = "qcom,pmc8180-rpmh-regulators";
++        qcom,pmic-id = "e";
++
++        vdd-s4-supply = <&vph_pwr>;
++        vdd-l3-l4-l5-l18-supply = <&vreg_s4e_0p98>;
++        vdd-l13-l16-l17-supply = <&vreg_bob>;
++
++        vdd-s5-supply = <&vph_pwr>;
++        vdd-l7-l12-l14-l15-supply = <&vreg_s5e_2p05>;
++
++        vreg_s4e_0p98: smps4 {
++            regulator-min-microvolt = <992000>;
++            regulator-max-microvolt = <992000>;
++            regulator-initial-mode =
++                <RPMH_REGULATOR_MODE_HPM>;
++        };
++
++        vreg_s5e_2p05: smps5 {
++            regulator-min-microvolt = <2040000>;
++            regulator-max-microvolt = <2040000>;
++	    regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++        };
++
++        vreg_l5e_0p88: ldo5 {
++            regulator-min-microvolt = <880000>;
++            regulator-max-microvolt = <880000>;
++            regulator-allow-set-load;
++            regulator-always-on;
++        };
++
++        vreg_l14e_1p8: ldo14 {
++            regulator-min-microvolt = <1800000>;
++            regulator-max-microvolt = <1800000>;
++            regulator-initial-mode =
++                <RPMH_REGULATOR_MODE_HPM>;
++        };
++
++        vreg_l16e_3p0: ldo16 {
++            regulator-min-microvolt = <3072000>;
++            regulator-max-microvolt = <3072000>;
++            regulator-initial-mode =
++                <RPMH_REGULATOR_MODE_HPM>;
++        };
++    };
++
++};
++
++/*
++ * USB.  DSDT: URS0 @0x0a600000 = usb_prim, URS1 @0x0a800000 = usb_sec,
++ * USB2 @0x0a400000 = usb_mp (2 ports).  Host mode only; the Type-C
++ * (pmic_glink/UCSI) orientation switching is omitted, so SuperSpeed works
++ * in one cable orientation only - high-speed works in both.
++ */
++&usb_prim_hsphy {
++	vdda-pll-supply = <&vreg_l5e_0p88>;
++	vdda18-supply = <&vreg_l12a_1p8>;
++	vdda33-supply = <&vreg_l16e_3p0>;
++
++	status = "okay";
++};
++
++&usb_prim_qmpphy {
++	vdda-phy-supply = <&vreg_l5e_0p88>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++
++	status = "okay";
++};
++
++&usb_prim {
++	status = "okay";
++};
++
++&usb_prim_dwc3 {
++	dr_mode = "host";
++};
++
++&usb_sec_hsphy {
++	vdda-pll-supply = <&vreg_l5e_0p88>;
++	vdda18-supply = <&vreg_l12a_1p8>;
++	vdda33-supply = <&vreg_l16e_3p0>;
++
++	status = "okay";
++};
++
++&usb_sec_qmpphy {
++	vdda-phy-supply = <&vreg_l5e_0p88>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++
++	status = "okay";
++};
++
++&usb_sec {
++	status = "okay";
++};
++
++&usb_sec_dwc3 {
++	dr_mode = "host";
++};
++
++&usb_mp_hsphy0 {
++	vdda-pll-supply = <&vreg_l5e_0p88>;
++	vdda18-supply = <&vreg_l12a_1p8>;
++	vdda33-supply = <&vreg_l16e_3p0>;
++
++	status = "okay";
++};
++
++&usb_mp_hsphy1 {
++	vdda-pll-supply = <&vreg_l5e_0p88>;
++	vdda18-supply = <&vreg_l12a_1p8>;
++	vdda33-supply = <&vreg_l16e_3p0>;
++
++	status = "okay";
++};
++
++&usb_mp_qmpphy0 {
++	vdda-phy-supply = <&vreg_l5e_0p88>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++
++	status = "okay";
++};
++
++&usb_mp_qmpphy1 {
++	vdda-phy-supply = <&vreg_l5e_0p88>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++
++	status = "okay";
++};
++
++&usb_mp {
++	status = "okay";
++};
++
++&usb_mp_dwc3 {
++	dr_mode = "host";
++};
++
++&usb_mp_hsphy0 {
++	       status = "okay";
++	       };
++&usb_mp_hsphy1 {
++status = "okay";
++};
++
++&usb_mp_qmpphy0 {
++status = "okay";
++};
++&usb_mp_qmpphy1 {
++status = "okay";
++};
++
++&osm_l3 {
++status="okay";
++};
++
++
++&soc {
++	sync-state-hold {
++		compatible = "linux,sync-state-hold";
++
++		/* rpmhpd provider: MMCX (display), MX, CX */
++		power-domains = <&rpmhpd SC8180X_MMCX>,
++				<&rpmhpd SC8180X_MX>,
++				<&rpmhpd SC8180X_CX>;
++
++		/* one path per interconnect provider */
++		interconnects =
++			<&mmss_noc MASTER_MDP_PORT0 QCOM_ICC_TAG_ALWAYS
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ALWAYS>,
++			<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ACTIVE_ONLY
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ACTIVE_ONLY>,
++			<&aggre1_noc MASTER_QUP_0 QCOM_ICC_TAG_ACTIVE_ONLY
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ACTIVE_ONLY>,
++			<&aggre2_noc MASTER_USB3 QCOM_ICC_TAG_ACTIVE_ONLY
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ACTIVE_ONLY>,
++			<&system_noc 0 QCOM_ICC_TAG_ACTIVE_ONLY
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ACTIVE_ONLY>,
++			<&config_noc 0 QCOM_ICC_TAG_ACTIVE_ONLY
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ACTIVE_ONLY>,
++			<&compute_noc 0 QCOM_ICC_TAG_ACTIVE_ONLY
++			 &mc_virt SLAVE_EBI_CH0 QCOM_ICC_TAG_ACTIVE_ONLY>;
++	};
++};
++
++&mdss {
++  status="okay";
++};
++&mdss_edp {
++	data-lanes = <0 1>;
++	status="okay";
++};
++&mdss_edp_out {
++	data-lanes=<0 1>;
++};
++&dispcc {
++  status="okay";
++};
++&usb_mp_dwc3 {
++	     dr_mode = "host";
++	     maximum-speed = "high-speed";
++};
++
++&pcie0_phy {
++    vdda-phy-supply = <&vreg_l5e_0p88>;
++    vdda-pll-supply = <&vreg_l3c_1p2>;
++
++    assigned-clocks = <&gcc GCC_PCIE0_PHY_REFGEN_CLK>;
++    assigned-clock-rates = <100000000>;
++
++    status = "okay";
++};
++
++&pcie0 {
++    assigned-clocks = <&gcc GCC_PCIE_0_AUX_CLK>;
++    assigned-clock-rates = <19200000>;
++    pinctrl-names = "default";
++    pinctrl-0 = <&pcie0_default_state>;
++    perst-gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
++    wake-gpios = <&tlmm 37 GPIO_ACTIVE_LOW>;
++    vdda-supply=<&vreg_l5e_0p88>;
++    vddpe-3v3-supply=<&vreg_bob>;
++    status = "okay";
++};
++
++&pcie2_phy {
++	   status="okay";
++	   };
++&pcie2 {
++       status = "okay";
++       };
++
++&remoteproc_adsp {
++   memory-region = <&adsp_mem>;
++   firmware-name= "qcadsp8180.mbn";
++   status="okay";
++};
++
++&spmi_bus {
++   pmic@0 {
++	  compatible = "qcom,pm8150", "qcom,spmi-pmic";
++	  reg = <0x0 SPMI_USID>;
++	  #address-cells = <1>;
++	  #size-cells = <0>;
++	  rtc@6000 {
++		   compatible = "qcom,pm8941-rtc";
++		   reg=<0x6000>,<0x6100>;
++		   reg-names="rtc","alarm";
++		   interrupts=<0x0 0x61 0x1 IRQ_TYPE_NONE>;
++		   qcom,uefi-rtc-info;
++		   };
++	};
++};
++
++&adreno_smmu {
++    #global-interrupts = <1>;
++
++    interrupts = <GIC_SPI 673 IRQ_TYPE_LEVEL_HIGH>,
++                 <GIC_SPI 680 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 681 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 682 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 683 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 684 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 685 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 686 IRQ_TYPE_EDGE_RISING>,
++                 <GIC_SPI 687 IRQ_TYPE_EDGE_RISING>;
++};
++
++&gpu {
++	status = "okay";
++};
++
++&gpu_zap_shader {
++	firmware-name = "qcom/sc8180xp/dell/qcdxkmsuc8180.mbn";
++};
++
++
++
++/ {
++    pmic-glink {
++	       compatible="qcom,sc8180x-pmic-glink",
++	       "qcom,pmic-glink";
++	       };
++  };
++
++
++&q6afedai {
++	dai@3{
++		reg= <SLIMBUS_0_TX>;
++	};
++	dai@4{
++		reg = <SLIMBUS_1_RX>;
++	};
++	dai@6{
++		reg = <SLIMBUS_2_RX>;
++	};
++};
++
++&wcd9340 {
++	interrupts-extended = <&tlmm 123 IRQ_TYPE_LEVEL_HIGH>;
++	wcdgpio: gpio@42 {
++		compatible = "qcom,wcd9340-gpio";
++		reg = <0x42 0x2>;
++		gpio-controller;
++		#gpio-cells = <2>;
++	};
++
++	swm: soundwire@c85 {
++		compatible = "qcom,soundwire-v1.3.0";
++		reg = <0xc85 0x40>;
++		interrupts-extended = <&wcd9340 20>;
++		clocks = <&wcd9340>;
++		clock-names = "iface";
++
++		#address-cells = <2>;
++		#size-cells = <0>;
++		#sound-dai-cells = <1>;
++
++		/* WCD9340 reference port timing for the controller test. */
++		qcom,dout-ports = <6>;
++		qcom,din-ports = <2>;
++		qcom,ports-sinterval-low = /bits/ 8 <7 31 63 7 31 63 15 15>;
++		qcom,ports-offset1 = /bits/ 8 <1 2 12 6 18 13 7 10>;
++		qcom,ports-offset2 = /bits/ 8 <0 0 31 0 0 31 0 0>;
++
++		left_spkr: speaker@0,3 {
++			compatible = "sdw10217211000";
++			reg = <0 3>;
++
++			 powerdown-gpios =
++				<&wcdgpio 1 GPIO_ACTIVE_LOW>;
++
++			#thermal-sensor-cells = <0>;
++			#sound-dai-cells = <0>;
++			sound-name-prefix = "SpkrLeft";
++		};
++
++		right_spkr: speaker@0,4 {
++			compatible = "sdw10217211000";
++			reg = <0 4>;
++
++			powerdown-gpios =
++				<&wcdgpio 2 GPIO_ACTIVE_LOW>;
++
++			#thermal-sensor-cells = <0>;
++			#sound-dai-cells = <0>;
++			sound-name-prefix = "SpkrRight";
++		};
++	};
++};
