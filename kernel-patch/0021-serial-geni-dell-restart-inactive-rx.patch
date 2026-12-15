@@ -1,0 +1,35 @@
+Subject: serial: qcom-geni: retry inactive Bluetooth RX after termios
+
+Retain the tested Dell UART guard, DMA buffer check and port locking. Retry the RX sequencer after termios when an initial start did not take effect.
+
+diff --git a/drivers/tty/serial/qcom_geni_serial.c b/drivers/tty/serial/qcom_geni_serial.c
+--- a/drivers/tty/serial/qcom_geni_serial.c
++++ b/drivers/tty/serial/qcom_geni_serial.c
+@@ -1596,6 +1596,27 @@
+ 	writel(bits_per_char, uport->membase + SE_UART_RX_WORD_LEN);
+ 	writel(stop_bit_len, uport->membase + SE_UART_TX_STOP_BIT_LEN);
+ 
++	/*
++	 * Dell SC8180XP: the initial RX command can be rejected before
++	 * set_termios() enables the secondary serial clock. Retry only
++	 * on the open Bluetooth UART, after programming its parameters.
++	 */
++	if (uport->mapbase == 0xc8c000 &&
++	    of_machine_is_compatible("dell,inspiron-3420-sc8180xp") &&
++	    !uart_console(uport) && port->setup &&
++	    READ_ONCE(port->tx_kick_enabled) && !uport->suspended &&
++	    (termios->c_cflag & CREAD)) {
++		unsigned long flags;
++
++		uart_port_lock_irqsave(uport, &flags);
++		if (!qcom_geni_serial_secondary_active(uport) &&
++		    (port->dev_data->mode != GENI_SE_DMA ||
++		     port->rx_dma_addr)) {
++			qcom_geni_serial_start_rx(uport);
++		}
++		uart_port_unlock_irqrestore(uport, flags);
++	}
++
+ 	trace_geni_serial_set_termios(uport->dev, baud, bits_per_char,
+ 				      tx_trans_cfg, tx_parity_cfg, rx_trans_cfg,
+ 				      rx_parity_cfg, stop_bit_len);

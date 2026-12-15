@@ -1,0 +1,22 @@
+Subject: pinctrl: qcom: claim Dell SC8180XP Bluetooth enable pad
+
+Keep the experimentally verified GPIO170 ownership workaround restricted to this Dell machine and GPIO mode. Remove unrelated GPIO debug output.
+
+diff --git a/drivers/pinctrl/qcom/pinctrl-msm.c b/drivers/pinctrl/qcom/pinctrl-msm.c
+--- a/drivers/pinctrl/qcom/pinctrl-msm.c
++++ b/drivers/pinctrl/qcom/pinctrl-msm.c
+@@ -239,6 +239,14 @@
+ 		if (egpio_func && val & BIT(g->egpio_present))
+ 			val |= BIT(g->egpio_enable);
+ 	}
++	/*
++	 * Experimental SC8180XP Bluetooth enable ownership fix.
++	 * Claim the GPIO170 pad when selecting GPIO mode.
++	 */
++	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp") &&
++	    group == 170 && i == gpio_func &&
++	    (val & BIT(11)))
++	    val |= BIT(12);
+ 
+ 	msm_writel_ctl(val, pctrl, g);
+ 

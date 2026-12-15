@@ -1,0 +1,67 @@
+Subject: arm64: dts: dell: hold QCA6390 bring-up power and clock votes
+
+Experimental: retain the existing RFCLK2, LDO7_A, SMPS6_C, SMPS7_C votes and SMPS7 parent supply. These are not a replacement for managed QCA6390 power sequencing.
+
+diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+--- a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
++++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+@@ -263,6 +263,14 @@
+ 		};
+ 	};
+ 
++	/* Test the RFCLK2_D vote in Dell ACPI PCI0's D0 resources. */
++	regulator-rfclk2-test {
++		compatible = "regulator-fixed-clock";
++		regulator-name = "dell-rfclk2-test";
++		clocks = <&rpmhcc RPMH_RF_CLK2>;
++		regulator-always-on;
++	};
++
+ 	vph_pwr: regulator-vph-pwr {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -436,6 +444,14 @@
+ 			regulator-max-microvolt = <2100000>;
+ 		};
+ 
++		/* Test the 1.8 V LDO7_A vote listed for BTH0 in WBRC. */
++		vreg_l7a_1p8: ldo7 {
++			regulator-name = "ldoa7";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-always-on;
++		};
++
+ 		vreg_l12a_1p8: ldo12 {
+ 			regulator-min-microvolt = <1800000>;
+ 			regulator-max-microvolt = <1800000>;
+@@ -448,13 +464,27 @@
+ 		qcom,pmic-id = "c";
+ 
+ 		vdd-s6-supply = <&vph_pwr>;
++		vdd-s7-supply = <&vph_pwr>;
+ 		vdd-l2-l3-supply = <&vreg_s6c_1p35>;
+ 		vdd-bob-supply = <&vph_pwr>;
+ 
++		/* Dell BTH0 and PCI0 request 1.35 V. The next selector is 1.352 V. */
+ 		vreg_s6c_1p35: smps6 {
+-			//regulator-min-microvolt = <1350000>;
+-			//regulator-max-microvolt = <1372000>;
++			regulator-name = "smpc6";
++			regulator-min-microvolt = <1352000>;
++			regulator-max-microvolt = <1352000>;
+ 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-always-on;
+ 		};
+ 
++		/* BTH0 and PCI0 both vote for SMPS7_C at 950 mV in D0. */
++		vreg_s7c: smps7 {
++			regulator-name = "smpc7";
++			/* Hold the RPMh vote during QCA6390 bring-up. */
++			regulator-min-microvolt = <952000>;
++			regulator-max-microvolt = <952000>;
++			regulator-always-on;
++			status = "okay";
++		};
++
+ 		vreg_l3c_1p2: ldo3 {

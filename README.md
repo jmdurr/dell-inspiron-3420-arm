@@ -9,9 +9,11 @@ Currently working with kernel 7.3.7
 ### Status:
  - [x] keyboard
  - [x] usb
+    - [ ] usb superspeed
  - [x] touchpad
  - [x] power monitor
  - [x] sleep state
+    - [ ] actual sleep and hibernate
  - [x] wifi
  - [x] internal disk
  - [x] rtc support
@@ -19,7 +21,7 @@ Currently working with kernel 7.3.7
  - [x] graphics acceleration
  - [ ] lid switch
  - [x] power off
- - [ ] Bluetooth
+ - [x] Bluetooth
  - [x] Audio
    - [x] Headphone jack & audio
    - [ ] Microphone
@@ -37,12 +39,23 @@ Currently working with kernel 7.3.7
 
 ## Oddities
 
+### Bluetooth
+The bluetooth device uses an address that is supposed to be read from efi or a special qcom
+HD partition. There are some upstream changes coming that will hopefully expose the data
+but in the meantime, I used a default BT address which can be changed in the DTS
+
+Bluetooth uses eGPIO for bluetooth GPIO 170, I am not sure if sc8180x also supports eGPIO or 
+if this is a SC8180xp specific implementation.
+
+There is a reversion of a prior fix for bluetooth enable ordering where RX happens before 
+enable. The prior fix was to prevent races but it seems the dell needs the enable to happen
+first. There should be a broader review of race prevention without reversing the order.
+
 ### Sound
 This patch also applies part of this patch 
     Message-Id: <20261126-qcom-soundwire-fixes-v2-1-07075d571c6c@gmail.com>
 and this patch in full
     https://lkml.iu.edu/2611.3/14293.html
-
 
 ### phy-qcom-qmp-pcie
 For pcie to work, this module needs to have skip_init = 1 set in pcie_init function, perhaps there is a 

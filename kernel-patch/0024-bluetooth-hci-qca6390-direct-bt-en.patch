@@ -1,0 +1,53 @@
+Subject: Bluetooth: hci_qca: experimental direct BT_EN path
+
+Keep the tested GPIO opt-in, 1000 ms low pulse, 1530 ms boot delay, UART reopen and removal cleanup. Board supplies must already be held. This is an experimental fallback, not the upstream power-sequencer solution.
+
+diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -1783,6 +1783,17 @@
+ 	 */
+ 	qcadev = serdev_device_get_drvdata(hu->serdev);
+ 
++	/* Experimental direct BT_EN path: board supplies are held on. */
++	if (soc_type == QCA_QCA6390 && qcadev->bt_en &&
++	    !qcadev->bt_power->pwrseq) {
++		qca_set_speed(hu, QCA_INIT_SPEED);
++		gpiod_set_value_cansleep(qcadev->bt_en, 0);
++		msleep(1000);
++		gpiod_set_value_cansleep(qcadev->bt_en, 1);
++		msleep(1530);
++		return qca_port_reopen(hu);
++	}
++
+ 	if (!qcadev->bt_power->vregs_on) {
+ 		serdev_device_close(hu->serdev);
+ 		ret = qca_regulator_enable(qcadev);
+@@ -2522,6 +2533,17 @@
+ 		break;
+ 
+ 	case QCA_QCA6390:
++		/* Explicit opt-in for boards with externally held supplies. */
++		if (device_property_present(&serdev->dev, "enable-gpios")) {
++			qcadev->bt_en = devm_gpiod_get(&serdev->dev, "enable",
++						      GPIOD_OUT_LOW);
++			if (IS_ERR(qcadev->bt_en))
++				return dev_err_probe(&serdev->dev,
++						     PTR_ERR(qcadev->bt_en),
++						     "failed to acquire BT_EN gpio\n");
++			dev_info(&serdev->dev, "QCA6390 experimental direct BT_EN\n");
++			break;
++		}
+ 		if (dev_of_node(&serdev->dev)) {
+ 			qcadev->bt_power->pwrseq = devm_pwrseq_get(&serdev->dev,
+ 								   "bluetooth");
+@@ -2602,6 +2624,9 @@
+ 	}
+ 
+ 	hci_uart_unregister_device(&qcadev->serdev_hu);
++	if (qcadev->btsoc_type == QCA_QCA6390 && qcadev->bt_en &&
++	    !power->pwrseq)
++		gpiod_set_value_cansleep(qcadev->bt_en, 0);
+ }
+ 
+ static void qca_serdev_shutdown(struct serdev_device *serdev)
