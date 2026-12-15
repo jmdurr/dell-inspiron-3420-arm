@@ -1,4 +1,5 @@
 diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+index 1f04503f718c..743712db9c03 100644
 --- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
 @@ -1280,7 +1280,8 @@ static int hw_init(struct msm_gpu *gpu)
@@ -12,19 +13,21 @@ diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/
  		/* Set the GMEM VA range [0x100000:0x100000 + gpu->gmem - 1] */
  		gpu_write64(gpu, REG_A6XX_UCHE_GMEM_RANGE_MIN, gmem_range_min);
 diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.c b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
-index dadfe4c69438..0016178692f8 100644
+index f7882bb8028d..25590d4fbc07 100644
 --- a/drivers/gpu/drm/msm/adreno/adreno_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
-@@ -382,7 +382,7 @@ int adreno_get_param(struct msm_gpu *gpu, struct msm_context *ctx,
- 		*value = adreno_gpu->gmem;
- 		return 0;
+@@ -384,7 +384,8 @@ int adreno_get_param(struct msm_gpu *gpu, struct msm_context *ctx,
  	case MSM_PARAM_GMEM_BASE:
--		if (adreno_gpu->info->family >= ADRENO_6XX_GEN3)
-+		if (adreno_gpu->info->family >= ADRENO_6XX_GEN3 || adreno_is_a680(adreno_gpu))
+ 		if (adreno_gpu->info->family >= ADRENO_8XX_GEN1)
+ 			*value = SZ_64M;
+-		else if (adreno_gpu->info->family >= ADRENO_6XX_GEN3)
++		else if (adreno_gpu->info->family >= ADRENO_6XX_GEN3 ||
++			 adreno_is_a680(adreno_gpu))
  			*value = 0;
  		else
  			*value = 0x100000;
 diff --git a/drivers/gpu/drm/msm/msm_gem_vma.c b/drivers/gpu/drm/msm/msm_gem_vma.c
+index c92ae0bfb66e..984249dc8001 100644
 --- a/drivers/gpu/drm/msm/msm_gem_vma.c
 +++ b/drivers/gpu/drm/msm/msm_gem_vma.c
 @@ -389,9 +389,15 @@ msm_gem_vma_new(struct drm_gpuvm *gpuvm, struct drm_gem_object *obj,
@@ -34,13 +37,13 @@ diff --git a/drivers/gpu/drm/msm/msm_gem_vma.c b/drivers/gpu/drm/msm/msm_gem_vma
 -						obj->size, PAGE_SIZE, 0,
 +						obj->size, SZ_64K, 0,
  						range_start, range_end, 0);
-+
+ 
 +		if (ret == -ENOSPC) {
 +			ret = drm_mm_insert_node_in_range(&vm->mm, &vma->node,
 +							      obj->size, PAGE_SIZE, 0,
 +							      range_start, range_end, 0);
 +		}
- 
++
  		if (ret)
  			goto err_free_vma;
  

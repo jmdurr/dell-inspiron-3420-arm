@@ -1,13 +1,20 @@
+commit 0cee7d3128793cd50e437823363a88c8e1438cdf
+Author: Matt Durr <jmdurr@live.com>
+Date:   Tue Dec 15 11:38:47 2026 -0500
+
+    0004-phy-qcom-pcie-firmware-init-quirk.patch
+
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+index 17c53ae62fac..7db160d9a746 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 +++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
-@@ -5692,7 +5692,9 @@ static int qmp_pcie_init(struct phy *phy)
+@@ -5691,6 +5691,9 @@ static int qmp_pcie_init(struct phy *phy)
  	qmp->skip_init = qmp->nocsr_reset &&
  		qphy_checkbits(pcs, cfg->regs[QPHY_START_CTRL], SERDES_START | PCS_START) &&
  		qphy_checkbits(pcs, cfg->regs[QPHY_PCS_POWER_DOWN_CONTROL], cfg->pwrdn_ctrl);
++	
 +	if (of_machine_is_compatible("dell,inspiron-3420-sc8180xp"))
 +		qmp->skip_init = 1;
  
- 	skip_reset = qmp->skip_init && !qphy_checkbits(pcs, cfg->regs[QPHY_PCS_STATUS],
- 							    cfg->phy_status);
- 
+ 	if (!qmp->skip_init && !cfg->tbls.serdes_num) {
+ 		dev_err(qmp->dev, "Init sequence not available\n");

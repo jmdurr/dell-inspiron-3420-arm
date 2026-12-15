@@ -4,7 +4,9 @@
 Enough support for the sc8180xp qualcomm gen2 SOC in the dell inspiron 3420 to 
 be a daily driver.
 
-Currently working with kernel 7.3.7
+Currently working with kernel 7.3.8
+
+Patches matching prior kernel versions are marked with respective tags
 
 ### Status:
  - [x] keyboard
