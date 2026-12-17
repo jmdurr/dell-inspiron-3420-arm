@@ -1,0 +1,142 @@
+commit 0704784c581ac91cc4f5f587b51c01826e60f180
+Author: Matt Durr <jmdurr@live.com>
+Date:   Thu Dec 17 11:30:19 2026 -0500
+
+    backlight support for dell 3420
+
+diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+index 38314970bbaa..40e3573b0dd6 100644
+--- a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
++++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+@@ -23,7 +23,7 @@
+ #include <dt-bindings/soc/qcom,apr.h>
+ 
+ #include "sc8180x.dtsi"
+-
++#include "sc8180x-pmics.dtsi"
+ #include "sc8180xp-dell-audio-experimental.dtsi"
+ #include "sc8180xp-dell-bluetooth.dtsi"
+ 
+@@ -309,6 +309,19 @@ lid-switch {
+ 			wakeup-event-action = <EV_ACT_DEASSERTED>;
+ 		};
+ 	};
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pmc8180c_lpg 4 53230>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&dell_bl_pwm_default>;
++
++		brightness-levels = <
++			0 5 10 15 20 25 30 35 40 45
++			50 55 60 65 70 75 80 85 90 95 100
++		>;
++		default-brightness-level = <10>;
++	};
+ };
+ &cpu4_opp_table {
+     opp-3072000000 {
+@@ -761,18 +774,38 @@ &remoteproc_adsp {
+ };
+ 
+ &spmi_bus {
+-   pmic@0 {
+-	  compatible = "qcom,pm8150", "qcom,spmi-pmic";
+-	  reg = <0x0 SPMI_USID>;
+-	  #address-cells = <1>;
+-	  #size-cells = <0>;
+-	  rtc@6000 {
+-		   compatible = "qcom,pm8941-rtc";
+-		   reg=<0x6000>,<0x6100>;
+-		   reg-names="rtc","alarm";
+-		   interrupts=<0x0 0x61 0x1 IRQ_TYPE_NONE>;
+-		   qcom,uefi-rtc-info;
+-		   };
++	status = "okay";
++
++	pmic@0 {
++		pon@800 {
++			status = "disabled";
++		};
++
++		rtc@6000 {
++			reg = <0x6000>, <0x6100>;
++			qcom,uefi-rtc-info;
++		};
++	};
++
++	/* Additional PMICs not yet verified on the Dell. */
++	pmic@1 {
++		status = "disabled";
++	};
++
++	pmic@2 {
++		status = "disabled";
++	};
++
++	pmic@6 {
++		status = "disabled";
++	};
++
++	pmic@8 {
++		status = "disabled";
++	};
++
++	pmic@a {
++		status = "disabled";
+ 	};
+ };
+ 
+@@ -798,7 +831,51 @@ &gpu_zap_shader {
+ 	firmware-name = "qcom/sc8180xp/dell/qcdxkmsuc8180.mbn";
+ };
+ 
++&pmc8180c_gpios {
++	status = "okay";
++	dell_bl_pwm_default: bl-pwm-default-state {
++		enable-pins {
++			pins = "gpio8";
++			function = "normal";
++		};
++		pwm-pins {
++			pins = "gpio10";
++			function = "func1";
++		};
++	};
++};
++
++&pmc8180c_lpg {
++	status = "okay";
++};
++
++&pmc8180_1_gpios {
++	status = "disabled";
++};
++
++&pmc8180_adc {
++	status = "disabled";
++};
++
++&pmc8180_temp {
++	status = "disabled";
++};
++
++&pmc8180c_adc {
++	status = "disabled";
++};
+ 
++&pmc8180c_temp {
++	status = "disabled";
++};
++
++&{/thermal-zones/pmc8180-thermal} {
++	status = "disabled";
++};
++
++&{/thermal-zones/pmc8180c-thermal} {
++	status = "disabled";
++};
+ 
+ / {
+ 	pmic-glink {

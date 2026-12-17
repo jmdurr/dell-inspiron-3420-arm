@@ -11,7 +11,7 @@ Patches matching prior kernel versions are marked with respective tags
 ### Status:
  - [x] keyboard
  - [x] usb
-    - [ ] usb superspeed
+    - [x] usb superspeed
  - [x] touchpad
  - [x] power monitor
  - [x] sleep state
@@ -22,10 +22,12 @@ Patches matching prior kernel versions are marked with respective tags
  - [x] efi boot loader install
  - [x] graphics acceleration
  - [ ] lid switch
+   [x] screen backlight
  - [x] power off
  - [x] Bluetooth
  - [x] Audio
    - [x] Headphone jack & audio
+     [x] speakers
    - [ ] Microphone
  - [ ] Camera
  - [ ] Special keys
