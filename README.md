@@ -91,10 +91,6 @@ avoid using efi shutdown to enable real shutdown to work.
    to the linux kernel source
 - use kernel config or adjust accordingly
 - Build kernel and setup boot config
-- Add kernel params to boot kernel line
-```
-msm.separate_gpu_kms=1
-```
 - Obtain wifi and adsp firmware from windows install
 - add adsp firmware (qcadsp8180.mbn) to initramfs /usr/lib/firmware, otherwise echo start > /sys/class/remoteproc/remoteproc(0|1)/state to start power monitoring after every boot
 - wifi firmware
