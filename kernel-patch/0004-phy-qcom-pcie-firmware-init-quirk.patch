@@ -1,8 +1,11 @@
-commit 0cee7d3128793cd50e437823363a88c8e1438cdf
-Author: Matt Durr <jmdurr@live.com>
-Date:   Tue Dec 15 11:38:47 2026 -0500
+From 7374add4fda69955a6d4c54cb4b34a275b04a570 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:38:47 -0500
+Subject: [PATCH 04/26] 0004-phy-qcom-pcie-firmware-init-quirk.patch
 
-    0004-phy-qcom-pcie-firmware-init-quirk.patch
+---
+ drivers/phy/qualcomm/phy-qcom-qmp-pcie.c | 3 +++
+ 1 file changed, 3 insertions(+)
 
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
 index 17c53ae62fac..7db160d9a746 100644
@@ -18,3 +21,6 @@ index 17c53ae62fac..7db160d9a746 100644
  
  	if (!qmp->skip_init && !cfg->tbls.serdes_num) {
  		dev_err(qmp->dev, "Init sequence not available\n");
+-- 
+2.56.1
+

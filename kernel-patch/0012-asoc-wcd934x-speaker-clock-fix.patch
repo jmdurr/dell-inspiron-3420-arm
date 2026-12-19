@@ -1,4 +1,14 @@
+From ea13879a538576d151da4f1cd8e790dc9d169435 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:57 -0500
+Subject: [PATCH 12/26] 0013-asoc-wcd934x-speaker-clock-fix.patch
+
+---
+ sound/soc/codecs/wcd934x.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
 diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+index 895d1e7770ac..1069733ebe8a 100644
 --- a/sound/soc/codecs/wcd934x.c
 +++ b/sound/soc/codecs/wcd934x.c
 @@ -5432,11 +5432,11 @@ static const struct snd_soc_dapm_widget wcd934x_dapm_widgets[] = {
@@ -15,3 +25,6 @@ diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
  	SND_SOC_DAPM_SUPPLY("INT0_CLK", SND_SOC_NOPM, INTERP_EAR, 0,
  			    wcd934x_codec_enable_interp_clk,
  			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
+-- 
+2.56.1
+

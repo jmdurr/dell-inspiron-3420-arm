@@ -1,3 +1,12 @@
+From d44194d03b5336fb3f8ef121e0e14260a2ea20b7 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:24:48 -0500
+Subject: [PATCH 03/26] 0003-firmware-qcom-dell-qseecom.patch
+
+---
+ drivers/firmware/qcom/qcom_scm.c | 1 +
+ 1 file changed, 1 insertion(+)
+
 diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
 index db23e88155e8..d18c93bb81f1 100644
 --- a/drivers/firmware/qcom/qcom_scm.c
@@ -10,3 +19,6 @@ index db23e88155e8..d18c93bb81f1 100644
  	{ .compatible = "dell,latitude-7455" },
  	{ .compatible = "dell,xps13-9345" },
  	{ .compatible = "ecs,liva-qc710" },
+-- 
+2.56.1
+

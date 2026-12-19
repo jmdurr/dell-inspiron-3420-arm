@@ -1,11 +1,17 @@
-Subject: pinctrl: qcom: claim Dell SC8180XP Bluetooth enable pad
+From f511d665c799a37c7f5b709d8483d9237e95502b Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:46:01 -0500
+Subject: [PATCH 17/26] 0020-pinctrl-sc8180xp-dell-bt-en-ownership.patch
 
-Keep the experimentally verified GPIO170 ownership workaround restricted to this Dell machine and GPIO mode. Remove unrelated GPIO debug output.
+---
+ drivers/pinctrl/qcom/pinctrl-msm.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
 
 diff --git a/drivers/pinctrl/qcom/pinctrl-msm.c b/drivers/pinctrl/qcom/pinctrl-msm.c
+index 27f06bbc113c..24c74b71101d 100644
 --- a/drivers/pinctrl/qcom/pinctrl-msm.c
 +++ b/drivers/pinctrl/qcom/pinctrl-msm.c
-@@ -239,6 +239,14 @@
+@@ -239,6 +239,14 @@ static int msm_pinmux_set_mux(struct pinctrl_dev *pctldev,
  		if (egpio_func && val & BIT(g->egpio_present))
  			val |= BIT(g->egpio_enable);
  	}
@@ -20,3 +26,6 @@ diff --git a/drivers/pinctrl/qcom/pinctrl-msm.c b/drivers/pinctrl/qcom/pinctrl-m
  
  	msm_writel_ctl(val, pctrl, g);
  
+-- 
+2.56.1
+

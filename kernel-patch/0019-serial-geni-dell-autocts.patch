@@ -1,11 +1,17 @@
-Subject: serial: qcom-geni: advertise hardware CTS gating on Dell Bluetooth UART
+From 0bee3225c463be34950da62754f9b167fce799f1 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:46:04 -0500
+Subject: [PATCH 19/26] 0022-serial-geni-dell-autocts.patch
 
-Preserve the tested UPSTAT_AUTOCTS setting and port lock for the Dell UART. Do not add a software CTS interrupt handler or change FIFO/DMA selection.
+---
+ drivers/tty/serial/qcom_geni_serial.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
 
 diff --git a/drivers/tty/serial/qcom_geni_serial.c b/drivers/tty/serial/qcom_geni_serial.c
+index 049c69afe901..05dea4cdd445 100644
 --- a/drivers/tty/serial/qcom_geni_serial.c
 +++ b/drivers/tty/serial/qcom_geni_serial.c
-@@ -1596,6 +1596,20 @@
+@@ -1596,6 +1596,20 @@ static void qcom_geni_serial_set_termios(struct uart_port *uport,
  	writel(bits_per_char, uport->membase + SE_UART_RX_WORD_LEN);
  	writel(stop_bit_len, uport->membase + SE_UART_TX_STOP_BIT_LEN);
  
@@ -26,3 +32,6 @@ diff --git a/drivers/tty/serial/qcom_geni_serial.c b/drivers/tty/serial/qcom_gen
  	/*
  	 * Dell SC8180XP: the initial RX command can be rejected before
  	 * set_termios() enables the secondary serial clock. Retry only
+-- 
+2.56.1
+

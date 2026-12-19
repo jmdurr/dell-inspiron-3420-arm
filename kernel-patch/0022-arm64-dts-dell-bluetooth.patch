@@ -1,9 +1,17 @@
-Subject: arm64: dts: dell: describe QCA6390 Bluetooth UART
+From 0c773caf6170aaf9531e817282d7d19c6201a159 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:46:08 -0500
+Subject: [PATCH 22/26] 0025-arm64-dts-dell-bluetooth.patch
 
-Add the tested UART13 pinmux, hardware flow control, GPIO170 enable and operating speed. Drop the disabled, unverified PMU scaffold and commented supply properties. The current driver uses direct BT_EN with the separate experimental supply votes.
+---
+ .../dts/qcom/sc8180xp-dell-bluetooth.dtsi     | 58 +++++++++++++++++++
+ .../dts/qcom/sc8180xp-dell-inspiron-3420.dts  |  2 +
+ 2 files changed, 60 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/qcom/sc8180xp-dell-bluetooth.dtsi
 
 diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-bluetooth.dtsi b/arch/arm64/boot/dts/qcom/sc8180xp-dell-bluetooth.dtsi
 new file mode 100644
+index 000000000000..4886d4f74278
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-bluetooth.dtsi
 @@ -0,0 +1,58 @@
@@ -66,6 +74,7 @@ new file mode 100644
 +	};
 +};
 diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+index 0d3a06861491..10d0d884e52a 100644
 --- a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
 +++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
 @@ -25,6 +25,8 @@
@@ -77,3 +86,6 @@ diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm
  &remoteproc_adsp {
      glink-edge {
          apr {
+-- 
+2.56.1
+

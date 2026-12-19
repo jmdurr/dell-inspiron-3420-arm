@@ -1,11 +1,17 @@
-Subject: serial: qcom-geni: retry inactive Bluetooth RX after termios
+From c6ed53603aedd70be3b61f4f65b48c9403d07469 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:46:03 -0500
+Subject: [PATCH 18/26] 0021-serial-geni-dell-restart-inactive-rx.patch
 
-Retain the tested Dell UART guard, DMA buffer check and port locking. Retry the RX sequencer after termios when an initial start did not take effect.
+---
+ drivers/tty/serial/qcom_geni_serial.c | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
 
 diff --git a/drivers/tty/serial/qcom_geni_serial.c b/drivers/tty/serial/qcom_geni_serial.c
+index dbb1bb7160cc..049c69afe901 100644
 --- a/drivers/tty/serial/qcom_geni_serial.c
 +++ b/drivers/tty/serial/qcom_geni_serial.c
-@@ -1596,6 +1596,27 @@
+@@ -1596,6 +1596,27 @@ static void qcom_geni_serial_set_termios(struct uart_port *uport,
  	writel(bits_per_char, uport->membase + SE_UART_RX_WORD_LEN);
  	writel(stop_bit_len, uport->membase + SE_UART_TX_STOP_BIT_LEN);
  
@@ -33,3 +39,6 @@ diff --git a/drivers/tty/serial/qcom_geni_serial.c b/drivers/tty/serial/qcom_gen
  	trace_geni_serial_set_termios(uport->dev, baud, bits_per_char,
  				      tx_trans_cfg, tx_parity_cfg, rx_trans_cfg,
  				      rx_parity_cfg, stop_bit_len);
+-- 
+2.56.1
+

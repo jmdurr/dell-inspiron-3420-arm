@@ -1,5 +1,14 @@
+From 0df4e1f86db0b2f2a0356969448514cd47dd810f Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:24:46 -0500
+Subject: [PATCH 02/26] 0002-arm64-efi-dell-poweroff-quirk.patch
+
+---
+ arch/arm64/kernel/efi.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
 diff --git a/arch/arm64/kernel/efi.c b/arch/arm64/kernel/efi.c
-index 6f34aef3d04e..8ec588ada540 100644
+index 6f34aef3d04e..d8976281d2ef 100644
 --- a/arch/arm64/kernel/efi.c
 +++ b/arch/arm64/kernel/efi.c
 @@ -13,6 +13,7 @@
@@ -21,3 +30,6 @@ index 6f34aef3d04e..8ec588ada540 100644
  	return efi_enabled(EFI_RUNTIME_SERVICES);
  }
  
+-- 
+2.56.1
+

@@ -1,0 +1,144 @@
+From c6cd45733d55659ac8ede0129c43aa67a0d28f8c Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Fri, 18 Dec 2026 21:33:36 -0500
+Subject: [PATCH 26/26] dell regulator cleanup
+
+---
+ .../dts/qcom/sc8180xp-dell-inspiron-3420.dts  | 80 ++++++++++++++++++-
+ 1 file changed, 76 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+index 40e3573b0dd6..4615837e561a 100644
+--- a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
++++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+@@ -280,7 +280,22 @@ vph_pwr: regulator-vph-pwr {
+ 		regulator-max-microvolt = <3700000>;
+ 		regulator-always-on;
+ 	};
++	vreg_lcm_3v3: regulator-edp-3p3 {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_lcm_3v3";
++
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++
++		gpio = <&tlmm 130 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&dell_lcm_3v3_en>;
+ 
++		regulator-boot-on;
++		regulator-always-on;
++	};
+ 
+ 	/* Experimental: confirm Dell wiring before enabling this rail. */
+ 	vreg_spkr_bat: regulator-speaker-bat {
+@@ -335,6 +350,9 @@ opp-3148800000 {
+     };
+ };
+ 
++&remoteproc_mpss {
++	status = "disabled";
++};
+ 
+ &qupv3_id_0 {
+ 	status = "okay";
+@@ -433,6 +451,14 @@ wake-n-pins {
+ 			bias-pull-up;
+ 		};
+ 	};
++	pcie2_default_state: pcie2-default-state {
++		clkreq-n-pins {
++			pins = "gpio176";
++			function = "pci_e2";
++			drive-strength = <2>;
++			bias-pull-up;
++		};
++	};
+ 	wcd9340_irq_default: wcd9340-irq-default-state {
+ 		pins="gpio123";
+ 		function = "gpio";
+@@ -440,6 +466,12 @@ wcd9340_irq_default: wcd9340-irq-default-state {
+ 		bias-pull-down;
+ 		drive-strength = <2>;
+ 	};
++	dell_lcm_3v3_en: lcm-3v3-en-state {
++		pins = "gpio130";
++		function = "gpio";
++		drive-strength = <16>;
++		bias-pull-up;
++	};
+ };
+ 
+ /*
+@@ -726,9 +758,30 @@ &mdss {
+ &mdss_edp {
+ 	data-lanes = <0 1>;
+ 	status="okay";
++	aux-bus {
++		panel {
++			compatible = "edp-panel";
++			no-hpd;
++			backlight = <&backlight>;
++			power-supply = <&vreg_lcm_3v3>;
++
++			port {
++				dell_edp_panel_in: endpoint {
++					remote-endpoint = <&mdss_edp_out>;
++				};
++			};
++		};
++	};
+ };
+ &mdss_edp_out {
+ 	data-lanes=<0 1>;
++	remote-endpoint = <&dell_edp_panel_in>;
++};
++&edp_phy {
++	vdda-phy-supply = <&vreg_l3c_1p2>;
++	vdda-pll-supply = <&vreg_l5e_0p88>;
++
++	status = "okay";
+ };
+ &dispcc {
+   status="okay";
+@@ -760,12 +813,31 @@ &pcie0 {
+     status = "okay";
+ };
+ 
++&pcie1_phy {
++	vdda-phy-supply = <&vreg_l5e_0p88>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++
++	status = "okay";
++};
++
++&pcie1 {
++	vdda-supply = <&vreg_l5e_0p88>;
++};
++
+ &pcie2_phy {
+-	   status="okay";
+-	   };
++	vdda-phy-supply = <&vreg_l5e_0p88>;
++	vdda-pll-supply = <&vreg_l3c_1p2>;
++
++	status = "okay";
++};
++
+ &pcie2 {
+-       status = "okay";
+-       };
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie2_default_state>;
++	vdda-supply = <&vreg_l5e_0p88>;
++
++	status = "okay";
++};
+ 
+ &remoteproc_adsp {
+    memory-region = <&adsp_mem>;
+-- 
+2.56.1
+

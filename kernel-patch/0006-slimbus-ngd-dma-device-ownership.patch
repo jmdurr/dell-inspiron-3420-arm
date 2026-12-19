@@ -1,7 +1,17 @@
+From fa1ec4c069b3d8d8044e35c6e7e02254e167bd1c Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:49 -0500
+Subject: [PATCH 06/26] 0006-slimbus-ngd-dma-device-ownership.patch
+
+---
+ drivers/slimbus/qcom-ngd-ctrl.c | 35 +++++++++++++++++++++++++++++----
+ 1 file changed, 31 insertions(+), 4 deletions(-)
+
 diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
+index 6e89415712ce..0fa84736cb52 100644
 --- a/drivers/slimbus/qcom-ngd-ctrl.c
 +++ b/drivers/slimbus/qcom-ngd-ctrl.c
-@@ -684,14 +684,18 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+@@ -684,8 +684,12 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
  		return ret;
  	}
  
@@ -15,12 +25,6 @@ diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
  					   GFP_KERNEL);
  	if (!ctrl->rx_base) {
  		ret = -ENOMEM;
- 		goto rel_rx;
- 	}
- 
- 	ret = qcom_slim_ngd_post_rx_msgq(ctrl);
- 	if (ret) {
- 		dev_err(dev, "post_rx_msgq() failed 0x%x\n", ret);
 @@ -701,7 +705,7 @@ static int qcom_slim_ngd_init_rx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
  	return 0;
  
@@ -30,7 +34,7 @@ diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
  rel_rx:
  	dma_release_channel(ctrl->dma_rx_channel);
  	return ret;
-@@ -722,17 +727,21 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
+@@ -722,8 +726,12 @@ static int qcom_slim_ngd_init_tx_msgq(struct qcom_slim_ngd_ctrl *ctrl)
  		return ret;
  	}
  
@@ -44,16 +48,10 @@ diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
  					   GFP_KERNEL);
  	if (!ctrl->tx_base) {
  		ret = -EINVAL;
- 		goto rel_tx;
- 	}
+@@ -1128,16 +1136,35 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
  
- 	spin_lock_irqsave(&ctrl->tx_buf_lock, flags);
- 	ctrl->tx_tail = 0;
- 	ctrl->tx_head = 0;
- 	spin_unlock_irqrestore(&ctrl->tx_buf_lock, flags);
- 
- 	return 0;
-@@ -1131,19 +1139,38 @@ static int qcom_slim_ngd_get_laddr(struct slim_controller *ctrl,
+ 	return ret;
+ }
 -
  static int qcom_slim_ngd_exit_dma(struct qcom_slim_ngd_ctrl *ctrl)
  {
@@ -87,9 +85,6 @@ diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
  		dma_release_channel(ctrl->dma_tx_channel);
  	}
  
- 	ctrl->dma_tx_channel = ctrl->dma_rx_channel = NULL;
- 
- 	return 0;
- }
- 
- static void qcom_slim_ngd_setup(struct qcom_slim_ngd_ctrl *ctrl)
+-- 
+2.56.1
+

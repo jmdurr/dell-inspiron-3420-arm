@@ -1,4 +1,15 @@
+From 076c2511026c036d06aab2d51040e7aa6266fcef Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:58 -0500
+Subject: [PATCH 13/26] 0014-asoc-q6asm-buffer-handling.patch
+
+---
+ sound/soc/qcom/qdsp6/q6asm-dai.c | 75 ++++++++++++++++++++++++++------
+ sound/soc/qcom/qdsp6/q6asm.c     | 44 +++++++++++--------
+ 2 files changed, 88 insertions(+), 31 deletions(-)
+
 diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index 2866fcf0004d..168eb4e53c15 100644
 --- a/sound/soc/qcom/qdsp6/q6asm-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
 @@ -176,6 +176,40 @@ static const struct snd_compr_codec_caps q6asm_compr_caps = {
@@ -73,19 +84,19 @@ diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
  		break;
  	case ASM_CLIENT_EVENT_DATA_READ_DONE:
  		snd_pcm_period_elapsed(substream);
-@@ -313,20 +365,13 @@ static int q6asm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
+@@ -316,20 +368,13 @@ static int q6asm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
  {
  	struct snd_pcm_runtime *runtime = substream->runtime;
  	struct q6asm_dai_rtd *prtd = runtime->private_data;
 -	int i, ret = 0, avail_periods;
-+	int ret = 0;
- 
+-
 -	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK && prtd->state == Q6ASM_STREAM_RUNNING) {
 -		avail_periods = (runtime->control->appl_ptr - prtd->queue_ptr)/runtime->period_size;
 -		for (i = 0; i < avail_periods; i++) {
 -			ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
 -					   prtd->pcm_count, 0, 0, 0);
--
++	int ret = 0;
+ 
 -			if (ret < 0) {
 -				dev_err(component->dev, "Error queuing playback buffer %d\n", ret);
 -				return ret;
@@ -100,14 +111,7 @@ diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
  	}
  
  	return ret;
-@@ -338,20 +383,22 @@ static int q6asm_dai_trigger(struct snd_soc_component *component,
- 	int ret = 0;
- 	struct snd_pcm_runtime *runtime = substream->runtime;
- 	struct q6asm_dai_rtd *prtd = runtime->private_data;
- 
- 	switch (cmd) {
- 	case SNDRV_PCM_TRIGGER_START:
- 	case SNDRV_PCM_TRIGGER_RESUME:
+@@ -348,6 +393,8 @@ static int q6asm_dai_trigger(struct snd_soc_component *component,
  	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
  		ret = q6asm_run_nowait(prtd->audio_client, prtd->stream_id,
  				       0, 0, 0);
@@ -116,15 +120,8 @@ diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
  		break;
  	case SNDRV_PCM_TRIGGER_STOP:
  		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
- 				       CMD_EOS);
- 		break;
- 	case SNDRV_PCM_TRIGGER_SUSPEND:
- 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
- 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
- 				       CMD_PAUSE);
- 		break;
 diff --git a/sound/soc/qcom/qdsp6/q6asm.c b/sound/soc/qcom/qdsp6/q6asm.c
-index de0bd8fd08ee..1ee32f3867fe 100644
+index 8dde9a3b9c76..1c1480d84898 100644
 --- a/sound/soc/qcom/qdsp6/q6asm.c
 +++ b/sound/soc/qcom/qdsp6/q6asm.c
 @@ -371,13 +371,16 @@ static int __q6asm_memory_unmap(struct audio_client *ac,
@@ -146,7 +143,7 @@ index de0bd8fd08ee..1ee32f3867fe 100644
  }
  
  /**
-@@ -1415,6 +1418,10 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
+@@ -1417,6 +1420,10 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
  
  	spin_lock_irqsave(&ac->lock, flags);
  	port = &ac->port[SNDRV_PCM_STREAM_CAPTURE];
@@ -157,7 +154,7 @@ index de0bd8fd08ee..1ee32f3867fe 100644
  	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
  	ab = &port->buf[port->dsp_buf];
  	pkt->hdr.opcode = ASM_DATA_CMD_READ_V2;
-@@ -1426,16 +1433,16 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
+@@ -1428,16 +1435,16 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
  	read->seq_id = port->dsp_buf;
  	pkt->hdr.token = port->dsp_buf;
  
@@ -182,7 +179,7 @@ index de0bd8fd08ee..1ee32f3867fe 100644
  		pr_err("read op[0x%x]rc[%d]\n", pkt->hdr.opcode, rc);
  
  	return rc;
-@@ -1529,6 +1536,10 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
+@@ -1531,6 +1538,10 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
  
  	spin_lock_irqsave(&ac->lock, flags);
  	port = &ac->port[SNDRV_PCM_STREAM_PLAYBACK];
@@ -193,7 +190,7 @@ index de0bd8fd08ee..1ee32f3867fe 100644
  	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
  
  	ab = &port->buf[port->dsp_buf];
-@@ -1545,15 +1556,14 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
+@@ -1547,15 +1558,14 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
  
  	write->flags = wflags;
  
@@ -215,3 +212,6 @@ index de0bd8fd08ee..1ee32f3867fe 100644
  
  	return rc;
  }
+-- 
+2.56.1
+

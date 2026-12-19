@@ -1,11 +1,17 @@
-Subject: Bluetooth: hci_qca: experimental direct BT_EN path
+From f032e99ba15c9b997d88145e23a0fb976e97a493 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:46:07 -0500
+Subject: [PATCH 21/26] 0024-bluetooth-hci-qca6390-direct-bt-en.patch
 
-Keep the tested GPIO opt-in, 1000 ms low pulse, 1530 ms boot delay, UART reopen and removal cleanup. Board supplies must already be held. This is an experimental fallback, not the upstream power-sequencer solution.
+---
+ drivers/bluetooth/hci_qca.c | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
 
 diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
+index dfaf4861f498..49ed84839512 100644
 --- a/drivers/bluetooth/hci_qca.c
 +++ b/drivers/bluetooth/hci_qca.c
-@@ -1783,6 +1783,17 @@
+@@ -1784,6 +1784,17 @@ static int qca_regulator_init(struct hci_uart *hu)
  	 */
  	qcadev = serdev_device_get_drvdata(hu->serdev);
  
@@ -23,7 +29,7 @@ diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
  	if (!qcadev->bt_power->vregs_on) {
  		serdev_device_close(hu->serdev);
  		ret = qca_regulator_enable(qcadev);
-@@ -2522,6 +2533,17 @@
+@@ -2523,6 +2534,17 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  		break;
  
  	case QCA_QCA6390:
@@ -41,7 +47,7 @@ diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
  		if (dev_of_node(&serdev->dev)) {
  			qcadev->bt_power->pwrseq = devm_pwrseq_get(&serdev->dev,
  								   "bluetooth");
-@@ -2602,6 +2624,9 @@
+@@ -2603,6 +2625,9 @@ static void qca_serdev_remove(struct serdev_device *serdev)
  	}
  
  	hci_uart_unregister_device(&qcadev->serdev_hu);
@@ -51,3 +57,6 @@ diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
  }
  
  static void qca_serdev_shutdown(struct serdev_device *serdev)
+-- 
+2.56.1
+

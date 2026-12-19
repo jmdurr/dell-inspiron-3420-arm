@@ -1,4 +1,14 @@
+From 5a90cedc1ee68b3b5e4ea163f2cc6e5551ed830e Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:56 -0500
+Subject: [PATCH 11/26] 0012-asoc-wcd934x-micbias-accounting.patch
+
+---
+ sound/soc/codecs/wcd934x.c | 38 ++++++++++++++++++++++++++++++++------
+ 1 file changed, 32 insertions(+), 6 deletions(-)
+
 diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+index 212fa01bbd60..895d1e7770ac 100644
 --- a/sound/soc/codecs/wcd934x.c
 +++ b/sound/soc/codecs/wcd934x.c
 @@ -551,6 +551,8 @@ struct wcd934x_codec {
@@ -65,3 +75,6 @@ diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
  	mutex_init(&wcd->micb_lock);
  	wcd->common.dev = dev->parent;
  	wcd->common.max_bias = 4;
+-- 
+2.56.1
+

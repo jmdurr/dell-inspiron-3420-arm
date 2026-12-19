@@ -1,11 +1,17 @@
-Subject: arm64: dts: dell: hold QCA6390 bring-up power and clock votes
+From 9fcb3d6f64547cb660e6640d8284445d7fc61318 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:46:05 -0500
+Subject: [PATCH 20/26] 0023-arm64-dts-dell-qca6390-power-votes.patch
 
-Experimental: retain the existing RFCLK2, LDO7_A, SMPS6_C, SMPS7_C votes and SMPS7 parent supply. These are not a replacement for managed QCA6390 power sequencing.
+---
+ .../dts/qcom/sc8180xp-dell-inspiron-3420.dts  | 34 +++++++++++++++++--
+ 1 file changed, 32 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
+index cbe0270a3ea9..0d3a06861491 100644
 --- a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
 +++ b/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts
-@@ -263,6 +263,14 @@
+@@ -263,6 +263,14 @@ reserved@ffa76000 {
  		};
  	};
  
@@ -20,7 +26,7 @@ diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm
  	vph_pwr: regulator-vph-pwr {
  		compatible = "regulator-fixed";
  		regulator-name = "vph_pwr";
-@@ -436,6 +444,14 @@
+@@ -436,6 +444,14 @@ vreg_s5a_2p0: smps5 {
  			regulator-max-microvolt = <2100000>;
  		};
  
@@ -35,7 +41,7 @@ diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm
  		vreg_l12a_1p8: ldo12 {
  			regulator-min-microvolt = <1800000>;
  			regulator-max-microvolt = <1800000>;
-@@ -448,13 +464,27 @@
+@@ -448,13 +464,27 @@ regulators-1 {
  		qcom,pmic-id = "c";
  
  		vdd-s6-supply = <&vph_pwr>;
@@ -52,8 +58,8 @@ diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm
 +			regulator-max-microvolt = <1352000>;
  			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 +			regulator-always-on;
- 		};
- 
++		};
++
 +		/* BTH0 and PCI0 both vote for SMPS7_C at 950 mV in D0. */
 +		vreg_s7c: smps7 {
 +			regulator-name = "smpc7";
@@ -62,6 +68,9 @@ diff --git a/arch/arm64/boot/dts/qcom/sc8180xp-dell-inspiron-3420.dts b/arch/arm
 +			regulator-max-microvolt = <952000>;
 +			regulator-always-on;
 +			status = "okay";
-+		};
-+
+ 		};
+ 
  		vreg_l3c_1p2: ldo3 {
+-- 
+2.56.1
+

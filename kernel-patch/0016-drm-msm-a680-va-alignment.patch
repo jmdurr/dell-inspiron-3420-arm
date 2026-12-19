@@ -1,3 +1,14 @@
+From 670b240a2c120965e51d416f81748c42a646dfc0 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:45:35 -0500
+Subject: [PATCH 16/26] 0017-drm-msm-a680-va-alignment.patch
+
+---
+ drivers/gpu/drm/msm/adreno/a6xx_gpu.c   | 3 ++-
+ drivers/gpu/drm/msm/adreno/adreno_gpu.c | 3 ++-
+ drivers/gpu/drm/msm/msm_gem_vma.c       | 8 +++++++-
+ 3 files changed, 11 insertions(+), 3 deletions(-)
+
 diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
 index 1f04503f718c..743712db9c03 100644
 --- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
@@ -47,3 +58,6 @@ index c92ae0bfb66e..984249dc8001 100644
  		if (ret)
  			goto err_free_vma;
  
+-- 
+2.56.1
+

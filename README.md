@@ -22,7 +22,7 @@ Patches matching prior kernel versions are marked with respective tags
  - [x] efi boot loader install
  - [x] graphics acceleration
  - [ ] lid switch
-   [x] screen backlight
+ - [x] screen backlight
  - [x] power off
  - [x] Bluetooth
  - [x] Audio

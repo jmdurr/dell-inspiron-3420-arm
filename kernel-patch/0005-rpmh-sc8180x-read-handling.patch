@@ -1,5 +1,14 @@
+From 487fd7e0721d2870bb0a66a2a4e45acf4bf9fda5 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:48 -0500
+Subject: [PATCH 05/26] 0005-rpmh-sc8180x-read-handling.patch
+
+---
+ drivers/soc/qcom/rpmh.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
 diff --git a/drivers/soc/qcom/rpmh.c b/drivers/soc/qcom/rpmh.c
-index f881c4c757ec..fc8b1b4d7590 100644
+index f881c4c757ec..651e77549cc7 100644
 --- a/drivers/soc/qcom/rpmh.c
 +++ b/drivers/soc/qcom/rpmh.c
 @@ -231,6 +231,10 @@ int rpmh_read(const struct device *dev, struct tcs_cmd *cmd)
@@ -13,3 +22,6 @@ index f881c4c757ec..fc8b1b4d7590 100644
  
  	ret = __fill_rpmh_msg(&rpm_msg, RPMH_ACTIVE_ONLY_STATE, cmd, 1, true);
  	if (ret)
+-- 
+2.56.1
+

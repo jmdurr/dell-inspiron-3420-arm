@@ -1,4 +1,18 @@
+From b61a67feefa17c5350a4c5051e7ad2fc00dc3e70 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:40:01 -0500
+Subject: [PATCH 15/26] 0016-asoc-dell-remaining-audio-quirks.patch
+
+---
+ drivers/soundwire/qcom.c         | 83 ++++++++++++++++++++++++++++----
+ sound/soc/codecs/wsa881x.c       |  4 ++
+ sound/soc/qcom/qdsp6/q6afe-dai.c | 57 +++++++++++++++++++++-
+ sound/soc/qcom/qdsp6/q6afe.c     | 51 +++++++++++++++++---
+ sound/soc/qcom/qdsp6/q6afe.h     |  2 +
+ 5 files changed, 178 insertions(+), 19 deletions(-)
+
 diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index a1b9b244f8a5..3205c6de8aa6 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
 @@ -877,8 +877,35 @@ static bool swrm_wait_for_frame_gen_enabled(struct qcom_swrm_ctrl *ctrl)
@@ -67,7 +81,7 @@ diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
  
  	ctrl->reg_write(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_CLEAR],
  			0xFFFFFFFF);
-@@ -942,12 +975,23 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+@@ -942,11 +975,22 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
  	}
  
  	/* Set IRQ to PULSE */
@@ -79,13 +93,13 @@ diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
 +			      SWRM_COMP_CFG_ENABLE_MSK);
 +	if (dell_v13)
 +		qcom_swrm_dell_log_frame(ctrl, "final COMP enable", ret);
- 
--	swrm_wait_for_frame_gen_enabled(ctrl);
++
 +	if (late_start) {
 +		ret = ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL, SWRM_MCP_BUS_CLK_START);
 +		qcom_swrm_dell_log_frame(ctrl, "late CLK_START", ret);
 +	}
-+
+ 
+-	swrm_wait_for_frame_gen_enabled(ctrl);
 +	frame_enabled = swrm_wait_for_frame_gen_enabled(ctrl);
 +	if (dell_v13)
 +		dev_dbg(ctrl->dev,
@@ -94,7 +108,6 @@ diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
  	ctrl->slave_status = 0;
  
  	return 0;
- }
 @@ -1699,8 +1743,23 @@ static int qcom_swrm_probe(struct platform_device *pdev)
  	}
  
@@ -133,6 +146,7 @@ diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
  #ifdef CONFIG_DEBUG_FS
  	ctrl->debugfs = debugfs_create_dir("qualcomm-sdw", ctrl->bus.debugfs);
 diff --git a/sound/soc/codecs/wsa881x.c b/sound/soc/codecs/wsa881x.c
+index 4f3e6bc29c7e..eb9f55c9adf5 100644
 --- a/sound/soc/codecs/wsa881x.c
 +++ b/sound/soc/codecs/wsa881x.c
 @@ -7,6 +7,7 @@
@@ -154,13 +168,10 @@ diff --git a/sound/soc/codecs/wsa881x.c b/sound/soc/codecs/wsa881x.c
  					       &wsa881x_component_drv,
  					       wsa881x_dais,
 diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index 920345609d2c..4b3b6b573326 100644
 --- a/sound/soc/qcom/qdsp6/q6afe-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
-@@ -3,12 +3,14 @@
- // Copyright (c) 2018, Linaro Limited
- 
- #include <dt-bindings/sound/qcom,q6afe.h>
- #include <linux/err.h>
+@@ -7,8 +7,10 @@
  #include <linux/init.h>
  #include <linux/module.h>
  #include <linux/device.h>
@@ -171,7 +182,7 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
  #include <sound/pcm.h>
  #include <sound/soc.h>
  #include <sound/pcm_params.h>
-@@ -384,12 +386,55 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
+@@ -384,6 +386,49 @@ static void q6afe_dai_shutdown(struct snd_pcm_substream *substream,
  
  }
  
@@ -221,12 +232,6 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
  static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
  		struct snd_soc_dai *dai)
  {
- 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
- 	int rc;
- 
- 	if (dai_data->is_port_started[dai->id]) {
- 		/* stop the port and restart with new port config */
- 		rc = q6afe_port_stop(dai_data->port[dai->id]);
 @@ -397,6 +442,7 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
  			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
  			return rc;
@@ -254,6 +259,7 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
  		dev_err(dai->dev, "fail to start AFE port %x\n", dai->id);
  		return rc;
 diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index 9ac51c304ead..63e0392d9e58 100644
 --- a/sound/soc/qcom/qdsp6/q6afe.c
 +++ b/sound/soc/qcom/qdsp6/q6afe.c
 @@ -1013,6 +1013,10 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
@@ -272,13 +278,13 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
  EXPORT_SYMBOL_GPL(q6afe_cdc_dma_port_prepare);
  /**
 - * q6afe_port_start() - Start a afe port
+- *
+- * @port: Instance of port to start
 + * q6afe_port_start_with_probe() - Start an AFE port
 + * @port: Port to start
 + * @probe: Optional callback before DEVICE_START and after its successful reply
 + * @data: Data for the diagnostic
   *
-- * @port: Instance of port to start
-- *
 - * Return: Will be an negative on packet size on success.
 + * Return: 0 on success or a negative error code.
   */
@@ -288,8 +294,7 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
  {
  	struct afe_port_cmd_device_start *start;
  	struct q6afe *afe = port->afe;
-@@ -1718,10 +1724,24 @@ int q6afe_port_start(struct q6afe_port *port)
- 	int ret, param_id = port->cfg_type;
+@@ -1719,9 +1725,23 @@ int q6afe_port_start(struct q6afe_port *port)
  	struct apr_pkt *pkt;
  	int pkt_size;
  
@@ -335,13 +340,13 @@ diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
  			port_id, ret);
  
  	return ret;
-+}
+ }
 +EXPORT_SYMBOL_GPL(q6afe_port_start_with_probe);
 +
 +int q6afe_port_start(struct q6afe_port *port)
 +{
 +	return q6afe_port_start_with_probe(port, NULL, NULL);
- }
++}
  EXPORT_SYMBOL_GPL(q6afe_port_start);
  
  /**
@@ -358,3 +363,6 @@ index 0b8c3ec1315c..7598814b9902 100644
  int q6afe_port_stop(struct q6afe_port *port);
  void q6afe_port_put(struct q6afe_port *port);
  int q6afe_get_port_id(int index);
+-- 
+2.56.1
+

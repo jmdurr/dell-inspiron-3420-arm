@@ -1,4 +1,14 @@
+From d013960e20d66c9ba754108181882411e505e764 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:53 -0500
+Subject: [PATCH 09/26] 0010-soundwire-qcom-ahb-serialization.patch
+
+---
+ drivers/soundwire/qcom.c | 22 ++++++++++++----------
+ 1 file changed, 12 insertions(+), 10 deletions(-)
+
 diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c5e48e8a8442..c963c6c625e2 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
 @@ -199,6 +199,7 @@ struct qcom_swrm_ctrl {
@@ -59,3 +69,6 @@ diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
  	init_completion(&ctrl->broadcast);
  	init_completion(&ctrl->enumeration);
  
+-- 
+2.56.1
+

@@ -1,4 +1,14 @@
+From 8539ac841188870d8d72bae65a036296cbb85a26 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:40:00 -0500
+Subject: [PATCH 14/26] 0015-asoc-sdm845-dell-audio-routing.patch
+
+---
+ sound/soc/qcom/sdm845.c | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
 diff --git a/sound/soc/qcom/sdm845.c b/sound/soc/qcom/sdm845.c
+index a777b3b83775..f1b4efbb9c9e 100644
 --- a/sound/soc/qcom/sdm845.c
 +++ b/sound/soc/qcom/sdm845.c
 @@ -5,6 +5,7 @@
@@ -28,14 +38,7 @@ diff --git a/sound/soc/qcom/sdm845.c b/sound/soc/qcom/sdm845.c
  
  		for_each_rtd_codec_dais(rtd, i, codec_dai) {
  			rval = snd_soc_dai_set_channel_map(codec_dai,
-@@ -504,17 +517,26 @@ static const struct snd_soc_ops sdm845_be_ops = {
- };
- 
- static int sdm845_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
--				struct snd_pcm_hw_params *params)
-+				struct snd_pcm_hw_params *params)
- {
- 	struct snd_interval *rate = hw_param_interval(params,
+@@ -510,11 +523,20 @@ static int sdm845_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
  					SNDRV_PCM_HW_PARAM_RATE);
  	struct snd_interval *channels = hw_param_interval(params,
  					SNDRV_PCM_HW_PARAM_CHANNELS);
@@ -58,3 +61,6 @@ diff --git a/sound/soc/qcom/sdm845.c b/sound/soc/qcom/sdm845.c
  
  	return 0;
  }
+-- 
+2.56.1
+

@@ -1,3 +1,13 @@
+From e2c83c18e67f0a20fa6118ee9249d9686a397d2e Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:52 -0500
+Subject: [PATCH 08/26] 0009-slimbus-stream-error-handling.patch
+
+---
+ drivers/slimbus/stream.c   | 34 +++++++++++++++++++++++++---------
+ sound/soc/codecs/wcd934x.c | 12 +++++++++---
+ 2 files changed, 34 insertions(+), 12 deletions(-)
+
 diff --git a/drivers/slimbus/stream.c b/drivers/slimbus/stream.c
 index b4e70a7edd1c..39e8d9d472c0 100644
 --- a/drivers/slimbus/stream.c
@@ -68,9 +78,10 @@ index b4e70a7edd1c..39e8d9d472c0 100644
  EXPORT_SYMBOL_GPL(slim_stream_prepare);
  
 diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
+index caca5cc25100..212fa01bbd60 100644
 --- a/sound/soc/codecs/wcd934x.c
 +++ b/sound/soc/codecs/wcd934x.c
-@@ -1870,19 +1870,25 @@ static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
+@@ -1870,6 +1870,7 @@ static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
  	struct wcd_slim_codec_dai_data *dai_data;
  	struct wcd934x_codec *wcd;
  	struct slim_stream_config *cfg;
@@ -78,10 +89,7 @@ diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
  
  	wcd = snd_soc_component_get_drvdata(dai->component);
  
- 	dai_data = &wcd->dai[dai->id];
- 
- 	switch (cmd) {
- 	case SNDRV_PCM_TRIGGER_START:
+@@ -1880,9 +1881,14 @@ static int wcd934x_trigger(struct snd_pcm_substream *substream, int cmd,
  	case SNDRV_PCM_TRIGGER_RESUME:
  	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
  		cfg = &dai_data->sconfig;
@@ -99,3 +107,6 @@ diff --git a/sound/soc/codecs/wcd934x.c b/sound/soc/codecs/wcd934x.c
  	case SNDRV_PCM_TRIGGER_STOP:
  	case SNDRV_PCM_TRIGGER_SUSPEND:
  	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+-- 
+2.56.1
+

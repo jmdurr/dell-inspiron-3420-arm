@@ -1,13 +1,17 @@
+From b5ac264156635788966401c585e461db56ee5227 Mon Sep 17 00:00:00 2001
+From: Matt Durr <jmdurr@live.com>
+Date: Tue, 15 Dec 2026 11:39:54 -0500
+Subject: [PATCH 10/26] 0011-soundwire-qcom-fifo-initialization.patch
+
+---
+ drivers/soundwire/qcom.c | 32 +++++++++++++++++++++++++-------
+ 1 file changed, 25 insertions(+), 7 deletions(-)
+
 diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c963c6c625e2..a1b9b244f8a5 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
-@@ -942,18 +942,12 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
- 	}
- 
- 	/* Set IRQ to PULSE */
- 	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
- 			SWRM_COMP_CFG_IRQ_LEVEL_OR_PULSE_MSK |
- 			SWRM_COMP_CFG_ENABLE_MSK);
+@@ -948,12 +948,6 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
  
  	swrm_wait_for_frame_gen_enabled(ctrl);
  	ctrl->slave_status = 0;
@@ -53,3 +57,6 @@ diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
  
  	ret = devm_request_threaded_irq(dev, ctrl->irq, NULL,
  					qcom_swrm_irq_handler,
+-- 
+2.56.1
+
